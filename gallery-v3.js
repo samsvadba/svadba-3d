@@ -1,5 +1,6 @@
 import './gallery-v3.css';
 import { weddingMonogram } from './brand-v3.js';
+import { createRequestId } from './request-id-v3.js';
 import { createDriveBridge, preparePhoto, jpegObjectUrl } from './gallery-drive-v3.js';
 
 const copy = {
@@ -61,13 +62,20 @@ const icons = {
 // This module owns no Journey, music or theme state; the existing application does.
 export function createGallery({ config = {}, getLanguage = () => 'sk', onOpen = () => {}, onClose = () => {} } = {}) {
   const t = (key, vars = {}) => Object.entries(vars).reduce((value, [name, replacement]) =>
-    value.replaceAll(`{${name}}`, String(replacement)), (copy[getLanguage()] || copy.sk)[key] || key);
+    value.split(`{${name}}`).join(String(replacement)), (copy[getLanguage()] || copy.sk)[key] || key);
   const api = createDriveBridge(config.scriptUrl);
   const limits = { maxFileBytes: 10 * 1024 * 1024, maxBatchFiles: 20 };
   const dialog = document.createElement('dialog');
+  const nativeModal = typeof dialog.showModal === 'function';
+  const isOpen = () => dialog.hasAttribute('open');
   dialog.className = 'wedding-gallery';
   dialog.id = 'wedding-gallery';
   dialog.setAttribute('aria-labelledby', 'wedding-gallery-title');
+  if (!nativeModal) {
+    dialog.classList.add('gallery-fallback');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+  }
   dialog.innerHTML = `
     <div class="gallery-shell">
       <header class="gallery-header"><div class="gallery-brand">${weddingMonogram()}</div><button type="button" class="gallery-close">${icons.close}</button></header>
@@ -108,17 +116,20 @@ export function createGallery({ config = {}, getLanguage = () => 'sk', onOpen = 
   const utilitiesHome = document.createComment('gallery utilities return point');
   const toastHome = document.createComment('gallery toast return point');
   let navInert = false, utilitiesInert = false, routed = false;
-  const navResize = new ResizeObserver(() => {
-    if (dialog.open && nav?.parentNode === dialog) dialog.style.setProperty('--gallery-nav-height', `${nav.getBoundingClientRect().height + (utilities?.getBoundingClientRect().height || 0)}px`);
-  });
-  if (nav) navResize.observe(nav);
-  if (utilities) navResize.observe(utilities);
+  function measureNavigation() {
+    if (isOpen() && nav?.parentNode === dialog) dialog.style.setProperty('--gallery-nav-height', `${nav.getBoundingClientRect().height + (utilities?.getBoundingClientRect().height || 0)}px`);
+  }
+  if (typeof ResizeObserver === 'function') {
+    const navResize = new ResizeObserver(measureNavigation);
+    if (nav) navResize.observe(nav);
+    if (utilities) navResize.observe(utilities);
+  } else window.addEventListener('resize', measureNavigation);
   function dockNavigation() {
     if (!nav) return;
     navInert = nav.inert; nav.before(navHome); dialog.append(nav); nav.inert = false;
     if (utilities) { utilitiesInert = utilities.inert; utilities.before(utilitiesHome); dialog.append(utilities); utilities.inert = false; }
     if (utilityToast) { utilityToast.before(toastHome); dialog.append(utilityToast); }
-    dialog.style.setProperty('--gallery-nav-height', `${nav.getBoundingClientRect().height + (utilities?.getBoundingClientRect().height || 0)}px`);
+    measureNavigation();
   }
   function restoreNavigation() {
     if (!navHome.parentNode) return;
@@ -128,7 +139,7 @@ export function createGallery({ config = {}, getLanguage = () => 'sk', onOpen = 
   }
   // Close synchronously in capture phase, before the original section handler runs.
   nav?.addEventListener('click', event => {
-    if (!dialog.open || !event.target.closest('.nav-item')) return;
+    if (!isOpen() || !event.target.closest('.nav-item')) return;
     routed = true; close();
   }, true);
 
@@ -166,7 +177,7 @@ export function createGallery({ config = {}, getLanguage = () => 'sk', onOpen = 
     feedback.textContent = t(key, vars); feedback.hidden = false;
   }
   function prepareList() {
-    if (!api || dialog.open || photos.length || prefetchedList) return;
+    if (!api || isOpen() || photos.length || prefetchedList) return;
     const entry = { promise: api.call('list', { cursor: null, includeThumbnails: true }), expires: Infinity };
     prefetchedList = entry;
     entry.promise.then(page => {
@@ -236,14 +247,18 @@ export function createGallery({ config = {}, getLanguage = () => 'sk', onOpen = 
     }
     return mediaCache.get(key);
   }
-  const thumbnails = new IntersectionObserver(entries => {
+  function loadThumbnail(button) {
+    const photo = photos.find(value => value.id === button.dataset.id);
+    media(photo, 'thumbnail').then(url => { button.querySelector('img').src = url; })
+      .catch(() => { button.classList.add('gallery-tile-failed'); button.textContent = t('photoError'); });
+  }
+  const thumbnails = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
       thumbnails.unobserve(entry.target);
-      const photo = photos.find(value => value.id === entry.target.dataset.id);
-      media(photo, 'thumbnail').then(url => { entry.target.querySelector('img').src = url; }).catch(() => { entry.target.classList.add('gallery-tile-failed'); entry.target.textContent = t('photoError'); });
+      loadThumbnail(entry.target);
     }
-  }, { root: $('.gallery-scroll'), rootMargin: '180px' });
+  }, { root: $('.gallery-scroll'), rootMargin: '180px' }) : null;
   function addPhoto(candidate, prepend = false, embeddedThumbnail = null) {
     const photo = normalizePhoto(candidate);
     if (!photo || photoNodes.has(photo.id)) return !!photo;
@@ -270,7 +285,8 @@ export function createGallery({ config = {}, getLanguage = () => 'sk', onOpen = 
         return true;
       } catch { /* A missing or invalid thumbnail uses the usual lazy request. */ }
     }
-    thumbnails.observe(button);
+    if (thumbnails) thumbnails.observe(button);
+    else loadThumbnail(button);
     return true;
   }
   function openPhoto(index, origin = null) {
@@ -278,6 +294,7 @@ export function createGallery({ config = {}, getLanguage = () => 'sk', onOpen = 
     const request = ++photoRevision;
     selected = index; lightboxReturn = origin || lightboxReturn;
     lightbox.hidden = false; shell.inert = true;
+    if (!('inert' in HTMLElement.prototype)) shell.hidden = true;
     if (nav) { nav.hidden = true; nav.inert = true; }
     if (utilities) { utilities.hidden = true; utilities.inert = true; }
     const photo = photos[index];
@@ -304,9 +321,9 @@ export function createGallery({ config = {}, getLanguage = () => 'sk', onOpen = 
   largeImage.onload = () => { if (!photoFailed) largeImage.hidden = false; };
   function closePhoto(restore = true) {
     ++photoRevision;
-    lightbox.hidden = true; shell.inert = false; selected = -1; largeImage.removeAttribute('src');
-    if (dialog.open && nav) { nav.hidden = false; nav.inert = false; }
-    if (dialog.open && utilities) { utilities.hidden = false; utilities.inert = false; }
+    lightbox.hidden = true; shell.hidden = false; shell.inert = false; selected = -1; largeImage.removeAttribute('src');
+    if (isOpen() && nav) { nav.hidden = false; nav.inert = false; }
+    if (isOpen() && utilities) { utilities.hidden = false; utilities.inert = false; }
     if (restore && lightboxReturn?.isConnected) lightboxReturn.focus();
   }
   function renderQueueItem(item) {
@@ -347,7 +364,7 @@ export function createGallery({ config = {}, getLanguage = () => 'sk', onOpen = 
     for (const file of files) {
       if (!isAcceptedPhoto(file)) { showFeedback('type'); continue; }
       if (!file.size || file.size > limits.maxFileBytes) { showFeedback('size', { size: Math.floor(limits.maxFileBytes / 1024 / 1024) }); continue; }
-      const item = { file, id: crypto.randomUUID(), state: 'waiting', progress: 0, error: null };
+      const item = { file, id: createRequestId(), state: 'waiting', progress: 0, error: null };
       queue.push(item); renderQueueItem(item);
     }
     $('.gallery-queue').hidden = !queue.length;
@@ -387,24 +404,55 @@ export function createGallery({ config = {}, getLanguage = () => 'sk', onOpen = 
   dialog.addEventListener('keydown', event => {
     // Intro/Journey also listen on document. Modal controls own keyboard input.
     event.stopPropagation();
+    if (!nativeModal && event.key === 'Escape') {
+      event.preventDefault();
+      if (lightbox.hidden) close(); else closePhoto();
+      return;
+    }
+    if (!nativeModal && event.key === 'Tab') {
+      const area = lightbox.hidden ? dialog : lightbox;
+      const buttons = Array.from(area.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled)'))
+        .filter(el => el.tabIndex >= 0 && el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+      const first = buttons[0], last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
     if (lightbox.hidden || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'ArrowLeft' && selected > 0) { event.preventDefault(); openPhoto(selected - 1); }
     if (event.key === 'ArrowRight' && selected < photos.length - 1) { event.preventDefault(); openPhoto(selected + 1); }
   });
-  dialog.addEventListener('close', () => {
+  function keepFocus(event) {
+    const area = lightbox.hidden ? dialog : lightbox;
+    if (!area.contains(event.target)) $(lightbox.hidden ? '.gallery-close' : '.gallery-photo-close').focus();
+  }
+  function finishClose() {
+    if (isOpen()) return;
+    document.removeEventListener('focusin', keepFocus);
     closePhoto(false); restoreNavigation(); ++loadRevision; loading = false;
     onClose();
     if (!routed && restoreFocus?.isConnected) restoreFocus.focus({ preventScroll: true });
-  });
+  }
+  dialog.addEventListener('close', finishClose);
   function open(trigger) {
-    if (dialog.open) return;
+    if (isOpen()) return;
     restoreFocus = trigger || document.activeElement; routed = false;
-    refreshLanguage(); onOpen(); dialog.showModal(); dockNavigation(); $('.gallery-close').focus({ preventScroll: true });
+    refreshLanguage(); onOpen();
+    if (nativeModal) dialog.showModal();
+    else {
+      dialog.setAttribute('open', '');
+      document.addEventListener('focusin', keepFocus);
+    }
+    dockNavigation(); $('.gallery-close').focus({ preventScroll: true });
     if (api) load(true); else setStatus('setup');
   }
-  function close() { if (dialog.open) { restoreNavigation(); dialog.close(); } }
+  function close() {
+    if (!isOpen()) return;
+    restoreNavigation();
+    if (nativeModal) dialog.close();
+    else { dialog.removeAttribute('open'); finishClose(); }
+  }
   refreshLanguage();
-  return { open, close, prepareList, refreshLanguage, isOpen: () => dialog.open };
+  return { open, close, prepareList, refreshLanguage, isOpen };
 }
 
 export function uploadMime(file) {

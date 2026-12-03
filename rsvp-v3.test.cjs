@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const rootPath = __dirname;
-const source = fs.readFileSync(path.join(rootPath, 'rsvp-v3.js'), 'utf8').replace('export function', 'function');
+const idSource = fs.readFileSync(path.join(rootPath, 'request-id-v3.js'), 'utf8').replace('export function', 'function');
+const source = fs.readFileSync(path.join(rootPath, 'rsvp-v3.js'), 'utf8').replace(/^import .*?;\r?\n/, '').replace('export function', 'function');
 const configSource = fs.readFileSync(path.join(rootPath, 'config-v3.js'), 'utf8').replace('export default config;', 'globalThis.weddingConfig = config;');
 const configContext = vm.createContext({});
 vm.runInContext(configSource, configContext);
@@ -65,7 +66,9 @@ function fixture(reducedMotion = false) {
     removeEventListener(k, fn) { events.get(k)?.delete(fn); }
   };
   const context = vm.createContext({ crypto: require('node:crypto').webcrypto, document: { createElement: tag => new Element(tag), body }, window, setTimeout(fn) { timers.set(++timerId, fn); return timerId; }, clearTimeout(id) { timers.delete(id); } });
-  vm.runInContext(source, context);
+  // Exercise the same secure ID path as browsers without crypto.randomUUID.
+  context.crypto = {getRandomValues: bytes => require('node:crypto').randomFillSync(bytes)};
+  vm.runInContext(idSource + '\n' + source, context);
   const api = context.createRSVP(root, { t: key => translations[lang][key], endpoint: 'https://example.invalid/never-requested', reducedMotion, gsap: { fromTo(...args) { animations.push(args); } } });
   const node = selector => { const el = root.querySelector(selector); assert.ok(el, `Missing ${selector}`); return el; };
   const submit = () => node('form').fire('submit');
@@ -135,6 +138,7 @@ for (let count = 1; count <= 12; count++) {
   f.submit(); f.submit(); assert.equal(f.submissions.length, 1, 'Duplicate send prevented');
   const payload = f.submissions[0].payload;
   assert.deepEqual(Object.keys(payload), ['requestId', 'guestNames', 'attendance', 'transport', 'lodging', 'lodgingCount', 'dietary', 'music', 'message', 'website']);
+  assert.match(payload.requestId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.equal(payload.guestNames.length, count); assert.equal(payload.guestNames[0], 'Guest 1'); assert.equal(payload.lodgingCount, count);
   f.message(true, {}); assert.ok(f.frame(), 'Wrong source ignored');
   f.message(true, f.frame().contentWindow, 'wrong'); assert.ok(f.frame(), 'Wrong type ignored');

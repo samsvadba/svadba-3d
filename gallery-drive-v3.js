@@ -1,3 +1,5 @@
+import { createRequestId } from './request-id-v3.js';
+
 // Apps Script HTML Service bridge: no cross-origin REST/CORS workaround or client OAuth token.
 export function validateScriptUrl(value) {
   try {
@@ -39,7 +41,7 @@ export function createDriveBridge(scriptUrl) {
   return { async call(action,data={}) {
     await start();
     return new Promise((resolve,reject) => {
-      const id = crypto.randomUUID();
+      const id = createRequestId();
       const timer = setTimeout(() => { pending.delete(id); reject({code:'TIMEOUT'}); },180000);
       pending.set(id,{resolve,reject,timer});
       target.postMessage({type:'gallery:call',channel,id,action,data},origin);

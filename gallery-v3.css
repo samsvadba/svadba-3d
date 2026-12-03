@@ -1,4 +1,8 @@
-.wedding-gallery{--gallery-muted:var(--muted,color-mix(in srgb,var(--ink) 60%,transparent));position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border:0;color:var(--ink);background:var(--paper);font:400 13px/1.6 'DM Sans',sans-serif;overflow:hidden;overscroll-behavior:none;transition:color .5s,background-color .5s}
+.wedding-gallery{--gallery-muted:var(--muted,color-mix(in srgb,var(--ink) 60%,transparent));position:fixed;inset:0;width:100%;max-width:none;height:100vh;height:100dvh;max-height:none;margin:0;padding:0;border:0;color:var(--ink);background:var(--paper);font:400 13px/1.6 'DM Sans',sans-serif;overflow:hidden;overscroll-behavior:none;transition:color .5s,background-color .5s}
+.wedding-gallery.gallery-fallback{z-index:140;top:0;left:0;bottom:0;height:auto}
+.wedding-gallery.gallery-fallback:not([open]){display:none}
+.wedding-gallery.gallery-fallback[open]{display:block}
+@supports not (aspect-ratio:1){.gallery-tile::before{content:"";display:block;padding-top:100%}.gallery-tile img{position:absolute;top:0;left:0}}
 .wedding-gallery::backdrop{background:var(--paper)}
 .wedding-gallery button,.wedding-gallery input,.wedding-gallery a{font:inherit;color:inherit}
 .wedding-gallery button{min-height:44px;touch-action:manipulation}

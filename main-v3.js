@@ -67,7 +67,11 @@ let tvVideoVariant=1, diagnosticPlayTimer, diagnosticAutoWaiting=false;
 // Use the HTTPS delivery verified on TV. Blob downloads/prefetch can leave
 // embedded TV players stuck; the visible video still preloads before its flight.
 const destinationBuffer=createDestinationBuffer(locations,{enabled:false});
-const destinationParticles=createDestinationParticles($('destination-video-particles'),{reducedMotion,getColor:()=>getParticleTheme().ink.getStyle(),getBackground:()=>getParticleTheme().paper.getStyle()});
+function destinationColor(role) {
+  if (THREE) return getParticleTheme()[role].getStyle();
+  return getComputedStyle(document.documentElement).getPropertyValue('--' + role).trim();
+}
+const destinationParticles=createDestinationParticles($('destination-video-particles'),{reducedMotion,getColor:()=>destinationColor('ink'),getBackground:()=>destinationColor('paper')});
 let destinationSources=[];
 let destinationPlaybackPending=null;
 let destinationPlaybackFailed=false;
@@ -468,6 +472,7 @@ function setState(next) {
     idleSince = performance.now();
   }
   $('label-layer').inert = next !== 'journey';
+  if (!$('globe-fallback').hidden) showFallbackLabels();
 }
 
 function showScreen(id, interactive = true) {
@@ -988,9 +993,11 @@ async function ensureGlobeScene() {
       overviewGeometry = boundaryGeometry(countries);
       addGlobeLines(overviewGeometry,overviewMaterial,.34);
       loadGeographicDetail();
-      const measureObserver=new ResizeObserver(()=>{layoutDirty=true;});
-      markerData.forEach(item=>measureObserver.observe(item.element));
-      measureObserver.observe($('modal')); measureObserver.observe($('persistent-header'));
+      if (typeof ResizeObserver === 'function') {
+        const measureObserver=new ResizeObserver(()=>{layoutDirty=true;});
+        markerData.forEach(item=>measureObserver.observe(item.element));
+        measureObserver.observe($('modal')); measureObserver.observe($('persistent-header'));
+      }
       document.fonts?.ready.then(()=>{layoutDirty=true;});
       $('three-canvas').addEventListener('webglcontextlost', event => {
         event.preventDefault();
@@ -1062,7 +1069,7 @@ function boundaryGeometry(rings) {
 }
 
 function loadGeographicDetail() {
-  if(!THREE || detailPromise)return detailPromise;
+  if(!globeGroup || detailPromise)return detailPromise;
   detailPromise=import('./geography-detail-v3.json').then(({default:data})=>{
     for(const feature of data.features) {
       const material=new THREE.LineBasicMaterial({color:0x64685f,transparent:true,opacity:0,depthWrite:false});
@@ -1095,7 +1102,11 @@ function showFallbackLabels() {
   $('label-layer').classList.add('fallback-list');
   markerData.forEach(item=>{
     item.element.style.transform='none';item.element.style.opacity='1';item.element.style.visibility='visible';
-    item.element.style.pointerEvents=state==='journey'?'auto':'none';item.element.tabIndex=0;item.element.removeAttribute('aria-hidden');item.line.style.visibility='hidden';
+    const interactive = state === 'journey';
+    item.element.style.pointerEvents = interactive ? 'auto' : 'none';
+    item.element.tabIndex = interactive ? 0 : -1;
+    item.element.setAttribute('aria-hidden', String(!interactive));
+    item.line.style.visibility='hidden';
   });
 }
 
@@ -1420,7 +1431,7 @@ function updateDestinationNavigation() {
     eyebrow.className='next-eyebrow';eyebrow.textContent=label;
     target.className='next-city';target.textContent=name;
     arrow.className='next-arrow';arrow.textContent='→';arrow.setAttribute('aria-hidden','true');
-    button.replaceChildren(eyebrow,target,arrow);button.setAttribute('aria-label',label+' — '+name);
+    button.textContent='';button.append(eyebrow,target,arrow);button.setAttribute('aria-label',label+' — '+name);
   }
 }
 
@@ -1768,7 +1779,7 @@ window.addEventListener('resize', () => {
     camera.position.setLength(distance);
   }
 });
-reducedMotion.addEventListener('change', () => {
+function onMotionPreferenceChange() {
   if(reducedMotion.matches&&lineartIntro&&introLineartPaths.length){
     gsap.killTweensOf(introLineartPaths);
     gsap.set(introLineartPaths,{strokeDashoffset:0,fillOpacity:1,strokeOpacity:0});
@@ -1779,7 +1790,9 @@ reducedMotion.addEventListener('change', () => {
   if(reducedMotion.matches&&state==='final-transition')finishWeddingEntry(revision);
   journeyMotion.spin=0;
   if(reducedMotion.matches && globeFlight) globeFlight.progress(1);
-});
+}
+if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', onMotionPreferenceChange);
+else reducedMotion.addListener(onMotionPreferenceChange);
 $('three-canvas').addEventListener('keydown',event=>{
   if(state!=='journey'||!camera||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
   event.preventDefault();
@@ -1849,7 +1862,8 @@ const entryTitle=$('entry-title');
 const entryArtwork=document.createElement('template');
 entryArtwork.innerHTML=names({trimPaper:true});
 entryArtwork.content.querySelector('image').addEventListener('load',()=>entryTitle.classList.add('is-ready'),{once:true});
-entryTitle.replaceChildren(entryArtwork.content);
+entryTitle.textContent='';
+entryTitle.append(entryArtwork.content);
 document.querySelector('#header-home').innerHTML=weddingMonogram();
 document.querySelector('.preloader-monogram').innerHTML=weddingMonogram();
 const brandHero=document.querySelector('.title-layout h1');

@@ -1,3 +1,5 @@
+import { createRequestId } from './request-id-v3.js';
+
 // The existing Apps Script receives one form-encoded JSON field named "payload".
 // Keep this transport independent of tab/language rendering so a request is sent once.
 export function createRSVP(root, { t, endpoint, gsap, reducedMotion = false }) {
@@ -178,8 +180,10 @@ export function createRSVP(root, { t, endpoint, gsap, reducedMotion = false }) {
       review = false; step = !answers.attending ? 0 : guestNames.some(name => !name) ? 1 : !answers.transport ? 2 : 3;
       render(true, true); validateStep(); return;
     }
+    let requestId;
+    try { requestId = createRequestId(); }
+    catch { error = 'rsvpSendError'; render(); return; }
     status = 'sending'; render();
-    const requestId = crypto.randomUUID();
     const frame = document.createElement('iframe');
     frame.name = `sm-rsvp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     frame.title = t('rsvpSubmissionFrame'); frame.hidden = true;

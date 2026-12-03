@@ -88,8 +88,12 @@ export function createWedding(root, wedding, { t, gsap, reducedMotion }) {
   panels.forEach(panel=>panel.addEventListener('scroll',showHint,{passive:true}));
   // Observe the actual scrollports and their content (FAQ/RSVP, translations,
   // fonts and viewport resizing), rather than the non-scrolling window.
-  const hintObserver=new ResizeObserver(showHint);
-  panels.forEach(panel=>{hintObserver.observe(panel);Array.from(panel.children).forEach(child=>hintObserver.observe(child));});
+  if (typeof ResizeObserver === 'function') {
+    const hintObserver=new ResizeObserver(showHint);
+    panels.forEach(panel=>{hintObserver.observe(panel);Array.from(panel.children).forEach(child=>hintObserver.observe(child));});
+  } else {
+    window.addEventListener('resize', showHint);
+  }
   function invitationEntrance(){
     const inner=root.querySelector('.w-invitation-inner');
     gsap.killTweensOf(inner.children);

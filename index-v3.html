@@ -2,7 +2,7 @@
 <html lang="sk" data-theme="dark" data-palette="classic">
 <head>
 <meta charset="UTF-8"><meta name="theme-color" content="#20221f">
-<script src="/theme-v3.js?v=neutral-light"></script>
+<script src="/theme-v3.js?v=compat-1"></script>
 <script>const requestedIntro=new URLSearchParams(location.search).get("intro");document.documentElement.dataset.intro=["video","lineart"].includes(requestedIntro)?requestedIntro:"particles";try{document.documentElement.lang=localStorage.getItem("sm-language")==="en"?"en":"sk"}catch{}</script><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="Náš spoločný príbeh pokračuje. Tešíme sa, že náš svadobný deň prežijete s nami.">
 <title>Simona &amp; Martin | 30. 04. 2027</title>
 <link rel="canonical" href="https://samsvadba.github.io/svadba-3d/index-v3.html">
@@ -33,6 +33,14 @@ html[data-theme="light"][data-palette="classic"] :is(body,#entry-screen,#interac
   background-image:radial-gradient(circle,#fff 0%,#f2f2f2 100%);
 }
 </style>
+<style>
+#entry-screen,#interactive-preloader,#story-startup-cloud{top:0;right:0;bottom:0;left:0}
+#basic-invitation{display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:200;padding:24px;text-align:center;background:#fff;background:var(--paper,#fff);color:#282828;color:var(--ink,#282828)}
+#basic-invitation:target,.basic-only #basic-invitation{display:flex;flex-direction:column;justify-content:center;align-items:center}
+.basic-only #basic-invitation a{display:none}
+</style>
+<script nomodule>document.documentElement.className+=' basic-only';</script>
+<noscript><style>#basic-invitation{display:flex;flex-direction:column;align-items:center;justify-content:center}#basic-invitation a{display:none}</style></noscript>
 </head>
 <body class="loading" data-state="loading" data-entry-pending="true">
 <section id="entry-screen" role="dialog" aria-modal="true" aria-labelledby="entry-title" tabindex="-1">
@@ -41,7 +49,7 @@ html[data-theme="light"][data-palette="classic"] :is(body,#entry-screen,#interac
     <h1 id="entry-title" class="brand-names"><span class="sr-only">Simona Šarmírová a Martin Fabian</span></h1>
     <time id="entry-date" datetime="2027-04-30">30. apríla 2027</time>
     <button id="entry-button" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5 13 8 4 13.5Z"/></svg><span id="entry-button-text">Prehrať náš príbeh</span></button>
-    <a id="entry-wedding" href="#wedding-scene"><span id="entry-wedding-text">Informácie o svadbe</span> <span aria-hidden="true">→</span></a>
+    <a id="entry-wedding" href="#basic-invitation"><span id="entry-wedding-text">Informácie o svadbe</span> <span aria-hidden="true">→</span></a>
   </div>
 </section>
 <canvas id="story-startup-cloud" aria-hidden="true"></canvas>
@@ -130,7 +138,10 @@ html[data-theme="light"][data-palette="classic"] :is(body,#entry-screen,#interac
 <button id="utility-language" aria-label="Switch to English">SK</button>
 </div><p id="utility-toast" role="status" hidden></p>
 <p id="app-status" class="sr-only" role="status" aria-live="polite"></p>
-<noscript><div class="no-script">Simona &amp; Martin<br>30. 04. 2027 · 15:00<br>Kostol sv. Jakuba, Trnava<br>Pre Journey a svadobné informácie zapnite JavaScript.</div></noscript>
+<section id="basic-invitation" class="no-script" aria-label="Pozvánka" tabindex="-1">
+  <p>Simona &amp; Martin</p><p>30. apríla 2027 · 15:00<br>Kostol sv. Jakuba, Trnava</p>
+  <a href="#entry-screen">Späť na úvod</a>
+</section>
 <script type="module" src="./main-v3.js"></script>
 </body></html>
 

@@ -13,7 +13,7 @@
   const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
   const cache=new Map();
   function get(palette='classic',mode='dark'){
-    const p=Object.hasOwn(byId,palette)?byId[palette]:byId.classic,night=mode!=='light',key=p.id+':'+(night?'dark':'light');
+    const p=Object.prototype.hasOwnProperty.call(byId,palette)?byId[palette]:byId.classic,night=mode!=='light',key=p.id+':'+(night?'dark':'light');
     if(cache.has(key))return cache.get(key);
     const colored=!['classic','olive'].includes(p.id),nonClassic=p.id!=='classic';
     const paper=night?p.dark:p.light,ink=colored?(night?p.light:p.dark):night?p.darkInk:p.lightInk;

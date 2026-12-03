@@ -15,6 +15,7 @@ export default defineConfig({
     }
   }],
   build: {
+    target: ['safari14', 'chrome85', 'edge85', 'firefox79'],
     rollupOptions: {
       input: { v3: fileURLToPath(new URL('./index-v3.html', import.meta.url)) }
     }
