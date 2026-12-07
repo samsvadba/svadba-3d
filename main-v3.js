@@ -162,7 +162,7 @@ function resetFullscreenVideo() {
   gsap.killTweensOf(destinationVideo);
   destinationPlaybackPending=null;destinationVideo.autoplay=false;
   destinationVideo.pause();
-  if(destinationVideo.hasAttribute('src')&&!destinationVideo.dataset.entryPrimed){
+  if(destinationVideo.hasAttribute('src')&&!destinationVideo.dataset?.entryPrimed){
     destinationVideo.removeAttribute('src');destinationVideo.load();
   }
   videoScene.inert=true;videoScene.setAttribute('aria-hidden','true');
@@ -198,8 +198,8 @@ function prepareFullscreenVideo(loc) {
     ? [tvVideoVariant===1?destinationVideoUrl(loc.fullscreenVideo):loc.fullscreenVideo]
     : destinationVideoSources(loc.fullscreenVideo,destinationVideo);
   tvDiagnostics.prepare(loc,destinationSources[0]);
-  const primedSource=destinationVideo.dataset.entryPrimed;
-  delete destinationVideo.dataset.entryPrimed;
+  const primedSource=destinationVideo.dataset?.entryPrimed;
+  if(destinationVideo.dataset)delete destinationVideo.dataset.entryPrimed;
   if(primedSource&&primedSource===destinationVideo.getAttribute('src')&&destinationSources.includes(primedSource)&&!destinationVideo.error){
     destinationSources=[primedSource,...destinationSources.filter(source=>source!==primedSource)];
     if(destinationVideo.currentTime>0)try{destinationVideo.currentTime=0;}catch{}
