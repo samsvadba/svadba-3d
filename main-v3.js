@@ -162,7 +162,7 @@ function resetFullscreenVideo() {
   gsap.killTweensOf(destinationVideo);
   destinationPlaybackPending=null;destinationVideo.autoplay=false;
   destinationVideo.pause();
-  if(destinationVideo.hasAttribute('src')){
+  if(destinationVideo.hasAttribute('src')&&!destinationVideo.dataset.entryPrimed){
     destinationVideo.removeAttribute('src');destinationVideo.load();
   }
   videoScene.inert=true;videoScene.setAttribute('aria-hidden','true');
@@ -198,7 +198,12 @@ function prepareFullscreenVideo(loc) {
     ? [tvVideoVariant===1?destinationVideoUrl(loc.fullscreenVideo):loc.fullscreenVideo]
     : destinationVideoSources(loc.fullscreenVideo,destinationVideo);
   tvDiagnostics.prepare(loc,destinationSources[0]);
-  destinationVideo.src=destinationSources[0];destinationVideo.load();
+  const primedSource=destinationVideo.dataset.entryPrimed;
+  delete destinationVideo.dataset.entryPrimed;
+  if(primedSource&&primedSource===destinationVideo.getAttribute('src')&&destinationSources.includes(primedSource)&&!destinationVideo.error){
+    destinationSources=[primedSource,...destinationSources.filter(source=>source!==primedSource)];
+    if(destinationVideo.currentTime>0)try{destinationVideo.currentTime=0;}catch{}
+  }else{destinationVideo.src=destinationSources[0];destinationVideo.load();}
   $('destination-video-title').textContent=cityName(loc);
   $('destination-video-country').textContent=loc.key==='trnava'?memoryLocation(loc):countryText(loc);
   const highlight=$('destination-video-highlight');
@@ -1882,7 +1887,8 @@ $('entry-button').onclick=()=>{
         try{
           destinationVideo.muted=true;destinationVideo.defaultMuted=true;destinationVideo.volume=0;
           destinationVideo.playsInline=true;destinationVideo.preload='auto';
-          destinationVideo.src=destinationVideoUrl(first.fullscreenVideo);
+          destinationVideo.src=destinationVideoSources(first.fullscreenVideo,destinationVideo)[0];
+          destinationVideo.dataset.entryPrimed=destinationVideo.getAttribute('src');
           const priming=destinationVideo.play();
           if(priming&&typeof priming.then==='function')priming.then(()=>{
             if(!fullscreenVideo.active)destinationVideo.pause();
