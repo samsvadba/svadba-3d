@@ -1591,7 +1591,19 @@ const music=new Audio();
 function createBufferedTVMusic(AudioContextClass){
   let context,gain,buffer,loading,source,offset=0,startedAt=0,level=0,generation=0;
   let url,loop=true;
+  function ensureContext(){
+    if(!context){context=new AudioContextClass();gain=context.createGain();gain.gain.value=level;gain.connect(context.destination);}
+  }
+  function preload(){
+    if(!url)return Promise.reject(Error('Missing music URL'));
+    ensureContext();
+    if(!loading)loading=fetch(url).then(response=>{if(!response.ok)throw Error('Music HTTP '+response.status);return response.arrayBuffer();})
+      .then(bytes=>new Promise((resolve,reject)=>{const decoded=context.decodeAudioData(bytes,resolve,reject);if(decoded&&typeof decoded.then==='function')decoded.then(resolve,reject);}))
+      .then(decoded=>{buffer=decoded;return decoded;}).catch(error=>{loading=null;throw error;});
+    return loading;
+  }
   const player={
+    preload,
     get src(){return url;},set src(value){url=value;},
     get loop(){return loop;},set loop(value){loop=!!value;},
     get volume(){return level;},set volume(value){level=Math.max(0,Math.min(1,Number(value)||0));if(gain)gain.gain.value=level;},
@@ -1602,13 +1614,10 @@ function createBufferedTVMusic(AudioContextClass){
     play(){
       if(source)return Promise.resolve();
       const request=++generation;
-      if(!context){context=new AudioContextClass();gain=context.createGain();gain.gain.value=level;gain.connect(context.destination);}
-      // Resume synchronously in the actual user gesture, before the network/decode work.
+      ensureContext();
+      // Resume synchronously in the actual user gesture; reuse the predecoded soundtrack.
       const resumed=context.state==='running'?Promise.resolve():Promise.resolve(context.resume());
-      if(!loading)loading=fetch(url).then(response=>{if(!response.ok)throw Error('Music HTTP '+response.status);return response.arrayBuffer();})
-        .then(bytes=>new Promise((resolve,reject)=>{const decoded=context.decodeAudioData(bytes,resolve,reject);if(decoded&&typeof decoded.then==='function')decoded.then(resolve,reject);}))
-        .then(decoded=>{buffer=decoded;return decoded;}).catch(error=>{loading=null;throw error;});
-      return Promise.all([resumed,loading]).then(()=>{
+      return Promise.all([resumed,preload()]).then(()=>{
         if(request!==generation||source)return;
         if(!buffer||!buffer.duration)throw Error('Empty music buffer');
         const node=context.createBufferSource();node.buffer=buffer;node.loop=loop;node.connect(gain);
@@ -1626,7 +1635,20 @@ function createBufferedTVMusic(AudioContextClass){
   };
   return player;
 }
-const tvMusicRequested=(typeof navigator!=='undefined'&&/VIDAA|Hisense|SmartTV|Smart-TV|HbbTV/i.test(navigator.userAgent||''))||(typeof location!=='undefined'&&typeof URLSearchParams!=='undefined'&&new URLSearchParams(location.search).get('tv')==='1');
+const tvMusicRequested=(()=>{
+  if(typeof navigator==='undefined')return false;
+  const ua=navigator.userAgent||'',platform=navigator.platform||'';
+  const override=typeof location!=='undefined'&&typeof URLSearchParams!=='undefined'?new URLSearchParams(location.search).get('tv'):null;
+  // Retain a confirmed manual TV choice for this browser, even on the ordinary URL.
+  if(override==='1'){try{localStorage.setItem('sm-tv-audio','1');}catch{}return true;}
+  if(override==='0'){try{localStorage.removeItem('sm-tv-audio');}catch{}return false;}
+  try{if(localStorage.getItem('sm-tv-audio')==='1')return true;}catch{}
+  if(/VIDAA|Hisense|Smart[ -]?TV|HbbTV|Odin\/|Cobalt\/|Tizen|webOS|NetCast|Android TV|GoogleTV|BRAVIA|AFT[A-Z]/i.test(ua))return true;
+  if(/Linux/i.test(ua+' '+platform)&&/arm|aarch64/i.test(ua+' '+platform)&&!/Android|Mobile/i.test(ua))return true;
+  // Some built-in TV browsers expose a generic desktop UA, but no pointer or touch.
+  return typeof window!=='undefined'&&typeof window.matchMedia==='function'&&
+    !navigator.maxTouchPoints&&window.matchMedia('(min-width: 900px) and (hover: none) and (pointer: none)').matches;
+})();
 const TVAudioContext=typeof window!=='undefined'&&(window.AudioContext||window.webkitAudioContext);
 const useBufferedTVMusic=!!(tvMusicRequested&&TVAudioContext);
 const musicPlayer=useBufferedTVMusic?createBufferedTVMusic(TVAudioContext):music;
@@ -1897,29 +1919,43 @@ let loadTimeout;
 $('pl-skip-btn').onclick = () => finishLoading();
 $('preloader-percentage').textContent = '50%';
 $('loading-ring').style.setProperty('--p','50%');
+let entryStartPending=false;
 function dismissEntryScreen(){
   const entry=$('entry-screen');
   entry.inert=true;delete document.body.dataset.entryPending;
   gsap.to(entry,{autoAlpha:0,duration:duration(.35),onComplete:()=>{entry.hidden=true;}});
 }
 $('entry-button').onclick=()=>{
-  if(loaded)return;
+  if(loaded||entryStartPending)return;
   // Some Safari versions require the request to come from the entry tap.
   requestStoryWakeLockAtEntry();
   // Keep play() inside this real click, before imports or animation promises.
   preferences.sound=true;savePreference('sm-sound','on');syncMusic(true);syncSoundControl();
   // Keep the original video initialization; TV music uses a separate Web Audio path.
   if(!tvVideoMode)destinationVideo.load();
+  if(useBufferedTVMusic&&musicPlayPending){
+    // Keep the entry visible if the soundtrack is still decoding, not the silent intro.
+    entryStartPending=true;
+    const finish=()=>{if(!entryStartPending)return;entryStartPending=false;dismissEntryScreen();finishLoading();};
+    const limit=setTimeout(finish,6000);
+    musicPlayPending.then(()=>{clearTimeout(limit);finish();},()=>{clearTimeout(limit);finish();});
+    return;
+  }
   dismissEntryScreen();
   finishLoading();
 };
 $('entry-wedding').onclick=event=>{
   event.preventDefault();
-  if(loaded)return;
+  if(loaded||entryStartPending)return;
   dismissEntryScreen();
   finishLoading('wedding');
 };
 $('entry-screen').focus({preventScroll:true});
+// Preload without audible playback while the entry screen is visible.
+if(useBufferedTVMusic&&config.audio.backgroundMusic){
+  musicPlayer.src=/^(https?:|\/)/.test(config.audio.backgroundMusic)?config.audio.backgroundMusic:asset(config.audio.backgroundMusic);
+  try{musicPlayer.preload().catch(()=>{});}catch{}
+}
 
 // One monogram and one calligraphic name lockup, at every display size.
 $('entry-monogram').innerHTML=weddingMonogram();
