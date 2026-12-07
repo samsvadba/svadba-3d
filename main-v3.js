@@ -1874,9 +1874,23 @@ $('entry-button').onclick=()=>{
   requestStoryWakeLockAtEntry();
   // Keep play() inside this real click, before imports or animation promises.
   preferences.sound=true;savePreference('sm-sound','on');syncMusic(true);syncSoundControl();
-  // WebKit's load() records the entry gesture on the shared Journey player.
-  // It has no source here, so the first clip still loads after the intro.
-  if(!tvVideoMode)destinationVideo.load();
+  // Prime the actual shared Journey player synchronously inside the entry click.
+  if(!tvVideoMode){
+    if(/VIDAA|Hisense|SmartTV|Smart-TV|HbbTV/i.test(navigator.userAgent)||new URLSearchParams(location.search).get('tv')==='1'){
+      const first=locations.find(loc=>loc.fullscreenVideo);
+      if(first){
+        try{
+          destinationVideo.muted=true;destinationVideo.defaultMuted=true;destinationVideo.volume=0;
+          destinationVideo.playsInline=true;destinationVideo.preload='auto';
+          destinationVideo.src=destinationVideoUrl(first.fullscreenVideo);
+          const priming=destinationVideo.play();
+          if(priming&&typeof priming.then==='function')priming.then(()=>{
+            if(!fullscreenVideo.active)destinationVideo.pause();
+          }).catch(()=>{});
+        }catch(error){console.warn('TV entry video activation:',error);}
+      }
+    }else destinationVideo.load();
+  }
   dismissEntryScreen();
   finishLoading();
 };
