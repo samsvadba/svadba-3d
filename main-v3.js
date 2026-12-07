@@ -1380,7 +1380,7 @@ function flyToAndShow(index, travel=false) {
     const sync=tvStorySync;
     if(index!==sync.index+1&&index!==sync.index)tvStorySync=null;
     else if(index!==sync.index){
-      sync.index=index;sync.cue=sync.nextCue;sync.nextCue=null;sync.corrected=0;sync.lastCorrection=-Infinity;
+      sync.index=index;sync.cue=sync.nextCue;sync.nextCue=null;sync.finishedEarly=false;
     }
   }
   if(loc.fullscreenVideo)prepareFullscreenVideo(loc);
@@ -1569,7 +1569,7 @@ function startStory(){
   storyActive=true;storyStarted=true;syncStoryUI();
   if(useBufferedTVMusic&&preferences.sound&&!reducedMotion.matches&&!tvVideoMode&&new URLSearchParams(location.search).get('sync')!=='0'){
     // Start from the intended intro cue, or from the current song position for manual starts.
-    tvStorySync={index:storyIndex,cue:storyIndex===0&&tvIntroCue!==null?tvIntroCue:musicPlayer.elapsedTime+2.6,nextCue:null,corrected:0,lastCorrection:-Infinity};
+    tvStorySync={index:storyIndex,cue:storyIndex===0&&tvIntroCue!==null?tvIntroCue:musicPlayer.elapsedTime+2.6,nextCue:null,finishedEarly:false};
   }
   tvIntroCue=null;
   flyToAndShow(storyIndex);
@@ -1763,7 +1763,7 @@ function recoverMusicAfterVideoFocus(){
 musicPlayer.addEventListener('pause',recoverMusicAfterVideoFocus);
 function toast(key){clearTimeout(toastTimer);$('utility-toast').dataset.key=key;$('utility-toast').textContent=t(key);$('utility-toast').hidden=false;toastTimer=setTimeout(()=>{$('utility-toast').hidden=true;},3200);}
 // Music is the reference clock in the TV automatic story only. Never change
-// the song, skip an entire location, or seek a film before it actually plays.
+// the song, skip an entire location, or seek a film. Trim only its tail.
 destinationVideo.addEventListener('timeupdate',()=>{
   const sync=tvStorySync;
   if(!sync||!storyActive||!preferences.sound||musicPlayer.paused||!fullscreenVideo.active||
@@ -1775,14 +1775,12 @@ destinationVideo.addEventListener('timeupdate',()=>{
   // Next clip starts after this full nominal duration, .6 s fade and 3.2 s flight.
   sync.nextCue=sync.cue+length+.6+3.2;
   const late=clock-sync.cue-position;
-  // Bounded corrections: keep at least 75% of each film and avoid seek loops.
-  const budget=Math.min(3,length*.25)-sync.corrected;
-  const correction=Math.min(late,budget,length-position-1);
-  if(late<.8||correction<.35||clock-sync.lastCorrection<1.5)return;
-  try{
-    destinationVideo.currentTime=position+correction;
-    sync.corrected+=correction;sync.lastCorrection=clock;
-  }catch{sync.lastCorrection=clock;}
+  // Preserve the opening and all frames until the adjusted end. Never seek.
+  // Recover at most three seconds / 25% by ending the film early.
+  const trim=Math.min(Math.max(0,late),3,length*.25);
+  if(trim<.8||position<length-trim||sync.finishedEarly||!destinationReady)return;
+  sync.finishedEarly=true;
+  nextMemory();
 });
 function applyGlobeTheme(){
   if(!globeMaterial)return;
