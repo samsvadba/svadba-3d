@@ -61,7 +61,9 @@ const clamp = (n,a,b) => Math.max(a,Math.min(b,n));
 const smoothstep = (a,b,n) => {const t=clamp((n-a)/(b-a),0,1);return t*t*(3-2*t);};
 const fullscreenVideo = { active:false, closing:false, timeline:null, externalHold:false, resumeStory:false };
 const videoScene=$('destination-video-scene'), destinationVideo=$('destination-video');
-const tvVideoMode=new URLSearchParams(location.search).get('tv-video')==='1';
+const tvVideoParam=new URLSearchParams(location.search).get('tv-video');
+const tvVideoMode=tvVideoParam==='1'; // Controlled URL comparisons with the original 6 s timer.
+const tvVideoReport=tvVideoMode||tvVideoParam==='live';
 const setJourneyWakeLock=createJourneyWakeLock();
 let tvVideoVariant=1, diagnosticPlayTimer, diagnosticAutoWaiting=false;
 // Use the HTTPS delivery verified on TV. Blob downloads/prefetch can leave
@@ -84,7 +86,8 @@ const destinationWatchdog=createDestinationWatchdog(destinationVideo,{
   onError:error=>{tvDiagnostics.exception('watchdog tick',error);failFullscreenVideo('videoError');},
 });
 const tvDiagnostics=createTVVideoDiagnostics({
-  enabled:tvVideoMode,scene:videoScene,video:destinationVideo,
+  enabled:tvVideoReport,trials:tvVideoMode,scene:videoScene,video:destinationVideo,
+  onRetry:retryFullscreenVideo,
   onVariant:switchTVVideoVariant,onDirectPlay:playTVVideoDirectly,
   onBack:()=>{pauseStory();closeFullscreenVideo();},onSound:()=>toggleMusic(),
   readMusic:()=>({enabled:preferences.sound,paused:music.paused,time:music.currentTime,error:music.error?.code}),
@@ -194,6 +197,7 @@ function prepareFullscreenVideo(loc) {
   destinationSources=tvVideoMode
     ? [tvVideoVariant===1?destinationVideoUrl(loc.fullscreenVideo):loc.fullscreenVideo]
     : destinationVideoSources(loc.fullscreenVideo,destinationVideo);
+  tvDiagnostics.prepare(loc,destinationSources[0]);
   destinationVideo.src=destinationSources[0];destinationVideo.load();
   $('destination-video-title').textContent=cityName(loc);
   $('destination-video-country').textContent=loc.key==='trnava'?memoryLocation(loc):countryText(loc);
@@ -272,11 +276,18 @@ function playFullscreenVideo(manual=false,origin='automatic') {
     const ticket=destinationPlaybackTicket(manual),attempt={};
     destinationDeferredPlay=null;destinationPlaybackPending=attempt;
     step='media-setup';destinationVideo.muted=true;
-    step='diagnostic-attempt';tvDiagnostics.attempt();
+    step='diagnostic-attempt';tvDiagnostics.attempt(origin,manual);
     step='video.play';
     const playRecord=videoPlayLog.begin({manual,origin});
     let playing;
     try{playing=destinationVideo.play();}catch(error){videoPlayLog.result(playRecord,error);tvDiagnostics.exception(step,error);playing=Promise.reject(error);}
+    if(!playing || typeof playing.then!=='function'){
+      // Older media elements return void. The watchdog and media events own this attempt.
+      attempt.noPromise=true;
+      tvDiagnostics.playResult(null,true);
+      if(!destinationVideo.paused)destinationPlaybackPending=null;
+      return;
+    }
     Promise.resolve(playing).then(()=>{
       videoPlayLog.result(playRecord);
       if(destinationPlaybackPending===attempt)tvDiagnostics.playResult();
@@ -293,7 +304,7 @@ function playFullscreenVideo(manual=false,origin='automatic') {
       if(fallbackDestinationSource())return;
       failFullscreenVideo('videoError');
     }).catch(error=>{tvDiagnostics.exception('play-rejection-handler',error);failFullscreenVideo('videoError');})
-      .finally(()=>{if(destinationPlaybackPending===attempt)destinationPlaybackPending=null;});
+      .then(()=>{if(destinationPlaybackPending===attempt)destinationPlaybackPending=null;});
   }catch(error){tvDiagnostics.exception('playFullscreenVideo / '+step,error);failFullscreenVideo('videoError');}
 }
 
@@ -313,9 +324,9 @@ function fallbackDestinationSource() {
 function handleDestinationTimeout(status) {
   // Give a stream that never started one smaller alternative before showing
   // retry. A video that stalled midway stays on the current source.
+  tvDiagnostics.timeout(status);
   if(!status.started&&!document.hidden&&destinationVideo.getAttribute('src')===destinationSources[0]&&fallbackDestinationSource())return;
   failFullscreenVideo('videoTimeout',!!destinationDeferredPlay&&document.hidden);
-  tvDiagnostics.timeout(status);
 }
 
 function failFullscreenVideo(message,keepDeferred=false) {
@@ -327,7 +338,7 @@ function failFullscreenVideo(message,keepDeferred=false) {
   $('destination-video-status').textContent=t(message);
   $('destination-video-retry').textContent=t(destinationVideo.currentTime>.02?'videoResume':'play');
   $('destination-video-retry').hidden=tvVideoMode;
-  if(tvVideoMode)tvDiagnostics.focusRetry();else $('destination-video-retry').focus({preventScroll:true});
+  if(tvVideoReport)tvDiagnostics.focusRetry();else $('destination-video-retry').focus();
 }
 
 function scheduleTVAutomaticPlayback() {
@@ -354,7 +365,7 @@ function switchTVVideoVariant(variant) {
   tvVideoVariant=variant;tvDiagnostics.variant(variant);
   prepareFullscreenVideo(locations[currentIndex]);destinationParticles.start();
   destinationWatchdog.start();
-  tvDiagnostics.open(locations[currentIndex],destinationVideo.getAttribute('src'));
+  tvDiagnostics.open();
   scheduleTVAutomaticPlayback();
 }
 
@@ -384,7 +395,7 @@ function openFullscreenVideo() {
   // the reveal; an invisible fading parent can block Safari autoplay.
   gsap.set(videoScene,{autoAlpha:1});
   if(!tvVideoMode||tvVideoVariant!==3)destinationWatchdog.start();
-  tvDiagnostics.open(locations[currentIndex],destinationVideo.getAttribute('src'));
+  tvDiagnostics.open();
   destinationVideo.autoplay=false; // One explicit play() path, as in the verified TV trial.
   $('destination-video-close').focus({preventScroll:true});
   if(tvVideoMode&&tvVideoVariant!==3)scheduleTVAutomaticPlayback();
@@ -406,6 +417,7 @@ function closeFullscreenVideo(afterOverview=null) {
 }
 destinationVideo.addEventListener('playing',()=>{
   if(!fullscreenVideo.active||fullscreenVideo.closing||fullscreenVideo.externalHold||destinationPlaybackFailed){destinationVideo.pause();return;}
+  if(destinationPlaybackPending?.noPromise)destinationPlaybackPending=null;
   $('destination-video-status').textContent='';$('destination-video-retry').hidden=true;
   if(!destinationWatchdog.snapshot().active)destinationWatchdog.start();
   musicVideoRecoveryUntil=performance.now()+2000;musicVideoRecoveryUsed=false;
@@ -430,8 +442,9 @@ destinationVideo.addEventListener('ended',()=>{
   tvDiagnostics.control('ended',storyActive?'continue to next destination':'return to Journey');
   storyActive?nextMemory():closeFullscreenVideo();
 });
-$('destination-video-retry').onclick=()=>{
-  if(!fullscreenVideo.active||fullscreenVideo.closing)return;
+$('destination-video-retry').onclick=retryFullscreenVideo;
+function retryFullscreenVideo(){
+  if(!fullscreenVideo.active||fullscreenVideo.closing||(!destinationPlaybackFailed&&!fullscreenVideo.externalHold))return;
   destinationWatchdog.stop('explicit-retry');cancelDestinationPlayback('explicit-retry');
   if(fullscreenVideo.externalHold){
     fullscreenVideo.externalHold=false;fullscreenVideo.resumeStory=false;
@@ -446,10 +459,17 @@ $('destination-video-retry').onclick=()=>{
     if(destinationVideo.error||destinationVideo.readyState<2)destinationVideo.load();
     playFullscreenVideo(true,'retry-click');
   }
-};
+}
 videoScene.addEventListener('keydown',event=>{
+  // Some TV remotes deliver OK as a key without synthesizing a button click.
+  const retry=event.target===$('destination-video-retry') || event.target?.dataset?.tv==='retry';
+  if(retry && (event.key==='Enter'||event.key==='Select'||event.key==='OK'||event.keyCode===13)){
+    event.preventDefault();event.stopPropagation();
+    if(!event.repeat && !event.target.disabled && !event.target.hidden)event.target.click();
+    return;
+  }
   if(event.key!=='Tab')return;
-  const diagnosticButtons=tvVideoMode?[...videoScene.querySelectorAll('#tv-video-diagnostics button')]:[];
+  const diagnosticButtons=tvVideoReport?[...videoScene.querySelectorAll('#tv-video-diagnostics button')]:[];
   const focusable=[...diagnosticButtons,$('destination-video-highlight'),instagramCopy,instagramCopyField,$('destination-video-next'),$('destination-video-close'),$('destination-video-retry')].filter(el=>el&&!el.hidden&&!el.disabled);
   const first=focusable[0],last=focusable[focusable.length-1];
   if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}

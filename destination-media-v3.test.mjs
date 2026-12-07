@@ -6,6 +6,11 @@ import { destinationVideoUrl, destinationVideoSources, createDestinationBuffer, 
 
 const first=config.locations[0].fullscreenVideo;
 const silent=destinationVideoUrl(first);
+for(const video of [{}, {canPlayType(){throw Error('unsupported probe');}}, {canPlayType:type=>type.includes('webm')||type==='video/mp4'?'maybe':''}]){
+  const sources=destinationVideoSources(first,video);
+  assert.equal(sources[0],silent);
+  assert.match(sources[1],/h264:baseline:3\.1/);
+}
 assert.match(silent,/\/ac_none,vc_h264,f_mp4\//);
 assert.doesNotMatch(silent,/f_auto/);
 assert.match(silent,/w_1080,q_auto\/IMG_1009$/);
@@ -71,8 +76,8 @@ function playerFixture({blob=false,outcomes=[],tv=false,canPlayType=type=>type.i
   const state={active:false,closing:false,externalHold:false};
   const watch={active:false,started:false,start(){this.active=true;},stop(){this.active=false;},visibility(){},snapshot(){return {active:this.active,started:this.started};}};
   const context=vm.createContext({destinationVideo:video,videoScene:element('scene'),fullscreenVideo:state,destinationPlaybackPending:null,destinationSources:[],
-    tvVideoMode:tv,tvVideoVariant:1,diagnosticPlayTimer:undefined,diagnosticAutoWaiting:false,destinationPlaybackFailed:false,destinationWatchdog:watch,destinationPlaybackEpoch:0,destinationDeferredPlay:null,
-    tvDiagnostics:Object.fromEntries(['open','attempt','variant','playResult','focusRetry','control','returned','timer','exception','timeout'].map(name=>[name,(...args)=>trace.push([name,...args])])),setTimeout:fn=>{deferred.set(++timerId,fn);return timerId;},clearTimeout:id=>deferred.delete(id),
+    tvVideoMode:tv,tvVideoReport:tv,tvVideoVariant:1,diagnosticPlayTimer:undefined,diagnosticAutoWaiting:false,destinationPlaybackFailed:false,destinationWatchdog:watch,destinationPlaybackEpoch:0,destinationDeferredPlay:null,
+    tvDiagnostics:Object.fromEntries(['prepare','open','attempt','variant','playResult','focusRetry','control','returned','timer','exception','timeout'].map(name=>[name,(...args)=>trace.push([name,...args])])),setTimeout:fn=>{deferred.set(++timerId,fn);return timerId;},clearTimeout:id=>deferred.delete(id),
     videoPlayLog:{begin(){return {};},result(){}},
     document:{hidden:false,visibilityState:'visible',body:{dataset:{}}},window:{matchMedia:()=>({matches:false})},revision:1,currentIndex:0,locations:config.locations,reducedMotion:{matches:false},
     destinationBuffer:{sourceFor:()=>{bufferCalls++;return blob?'blob:cached':silent;},pause(){}},destinationVideoUrl,destinationVideoSources,destinationParticles:{start(){},stop(){stops++;},visibility(){}},syncMusic(){},refreshInstagramCopy(){},
@@ -156,6 +161,23 @@ await settle();assert.equal(blocked.video.paused,false);
 
 vm.runInContext(retryHandler,hung.context);hung.element('destination-video-retry').onclick();
 assert.equal(hung.plays(),2,'retry immediately calls the same player after an unresolved attempt');await settle();assert.equal(hung.video.paused,false);
+
+const deniedTV=playerFixture({tv:true,outcomes:['NotAllowedError']});
+vm.runInContext(retryHandler,deniedTV.context);
+deniedTV.open();deniedTV.runDeferred();await settle();
+deniedTV.context.retryFullscreenVideo();
+assert.equal(deniedTV.plays(),2,'OK retries the same TV source synchronously');
+assert.equal(deniedTV.video.src,silent);
+assert.equal(deniedTV.deferred.size,0,'manual recovery must not schedule another automatic trial');
+await settle();deniedTV.context.retryFullscreenVideo();
+assert.equal(deniedTV.plays(),2,'duplicate remote activation does not restart a recovered film');
+
+const legacyTV=playerFixture();
+legacyTV.video.play=()=>undefined;
+legacyTV.open();legacyTV.events.get('canplay')();
+assert.equal(legacyTV.trace.filter(event=>event[0]==='attempt').length,1);
+assert.ok(legacyTV.trace.some(event=>event[0]==='playResult' && event[2]===true),'void play() is not logged as a resolved promise');
+assert.ok(legacyTV.watch.active,'legacy play without progress is still bounded');
 
 // Regression: readyState=4 can coexist with a hidden document. The six-second
 // callback must retain its intent, rather than losing the only play attempt.

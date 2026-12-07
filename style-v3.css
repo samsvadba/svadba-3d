@@ -66,6 +66,7 @@ body[data-state="memory"] #label-layer .city-label{visibility:visible}
 #destination-video-retry{position:absolute;z-index:2;left:50%;top:46%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;max-width:calc(100% - 32px);padding:10px 18px;border:1px solid #ffffff75;border-radius:999px;background:#171916dc;color:#fff;font:500 13px/1.35 'DM Sans',sans-serif;text-align:center;box-shadow:0 2px 18px #0004;backdrop-filter:blur(8px)}
 #destination-video-retry::before{content:'';flex:0 0 11px;height:12px;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
 #tv-video-diagnostics{position:absolute;z-index:4;top:max(20px,env(safe-area-inset-top));left:24px;right:88px;max-height:70vh;max-height:70dvh;overflow:auto;padding:18px 22px;background:var(--paper);color:var(--ink);border:1px solid var(--line);font:clamp(14px,1.4vw,24px)/1.4 'DM Sans',sans-serif}
+#tv-video-diagnostics{right:max(88px,calc(5vw + 64px))}
 #tv-video-diagnostics h2{font:inherit;letter-spacing:.12em;margin:0 0 8px}
 #tv-video-diagnostics pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}
 #tv-video-diagnostics .tv-test-actions{display:flex;flex-wrap:wrap;gap:10px}

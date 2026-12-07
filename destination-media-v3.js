@@ -7,6 +7,12 @@ export function destinationVideoUrl(source) {
   return url.href;
 }
 
+// Capability probes are hints. Some embedded players only accept bare MIME types.
+export function probeVideoType(video, type) {
+  try { return typeof video.canPlayType === 'function' ? video.canPlayType(type) : null; }
+  catch { return null; }
+}
+
 export function destinationVideoSources(source, video) {
   const standard = destinationVideoUrl(source);
   const url = new URL(source);
@@ -20,10 +26,10 @@ export function destinationVideoSources(source, video) {
     return rendition.href;
   };
   const baseline = variant('h264:baseline:3.1', 'mp4');
-  if (!video.canPlayType('video/webm; codecs="vp8"')) return [standard, baseline];
+  if (!probeVideoType(video, 'video/webm; codecs="vp8"')) return [standard, baseline];
 
   const webm = variant('vp8', 'webm');
-  return video.canPlayType('video/mp4; codecs="avc1.42E01F"')
+  return probeVideoType(video, 'video/mp4; codecs="avc1.42C01F"') || probeVideoType(video, 'video/mp4')
     ? [standard, baseline, webm]
     : [webm, baseline];
 }
