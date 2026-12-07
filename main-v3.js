@@ -69,6 +69,36 @@ let tvVideoVariant=1, diagnosticPlayTimer, diagnosticAutoWaiting=false;
 // Use the HTTPS delivery verified on TV. Blob downloads/prefetch can leave
 // embedded TV players stuck; the visible video still preloads before its flight.
 const destinationBuffer=createDestinationBuffer(locations,{enabled:false});
+// Warm only one upcoming HTTPS resource; do not create a second media element or Blob URL.
+// HTTP cache reuse is browser-dependent, so the existing direct player remains authoritative.
+const journeyHTTPWarm=(()=>{
+  let pending=null;
+  const attempted=new Set();
+  function clear(){if(pending){pending.controller.abort();pending=null;}}
+  async function plan(start){
+    if(tvVideoMode||!useBufferedTVMusic||document.hidden||navigator.connection?.saveData)return;
+    const loc=locations.slice(start).find(item=>item.fullscreenVideo);
+    if(!loc)return;
+    const url=destinationVideoSources(loc.fullscreenVideo,destinationVideo)[0];
+    if(pending?.url===url||attempted.has(url))return;
+    if(typeof AbortController!=='function'||typeof fetch!=='function')return;
+    clear();
+    const controller=new AbortController(),task={url,controller};
+    pending=task;attempted.add(url);
+    const limit=24*1024*1024;
+    const timeout=setTimeout(()=>controller.abort(),30000);
+    try{
+      const response=await fetch(url,{signal:controller.signal,cache:'force-cache',priority:'low'});
+      if(!response.ok||Number(response.headers.get('content-length'))>limit){controller.abort();return;}
+      if(!response.body?.getReader){controller.abort();return;}
+      const reader=response.body.getReader();let total=0;
+      try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();break;}}}
+      finally{reader.releaseLock();}
+    }catch{/* Direct HTTPS playback remains available even if warming fails. */}
+    finally{clearTimeout(timeout);if(pending===task)pending=null;}
+  }
+  return {plan,clear};
+})();
 function destinationColor(role) {
   if (THREE) return getParticleTheme()[role].getStyle();
   return getComputedStyle(document.documentElement).getPropertyValue('--' + role).trim();
@@ -82,7 +112,7 @@ const destinationWatchdog=createDestinationWatchdog(destinationVideo,{
   startupMs:tvVideoMode?15000:8000,
   pauseWhenHidden:!tvVideoMode,
   onTimeout:handleDestinationTimeout,
-  onProgress:status=>{if(status.advanced>=.15)destinationParticles.reveal(destinationVideo);},
+  onProgress:status=>{if(status.advanced>=.15){destinationParticles.reveal(destinationVideo);if(storyActive)void journeyHTTPWarm.plan(currentIndex+1);}},
   onError:error=>{tvDiagnostics.exception('watchdog tick',error);failFullscreenVideo('videoError');},
 });
 const tvDiagnostics=createTVVideoDiagnostics({
@@ -482,7 +512,7 @@ function setState(next) {
   if(!['journey','transition','memory'].includes(next)) {
     for(const { back } of rearGlobeLines) back.visible=false;
   }
-  if(next==='wedding')destinationBuffer.clear();
+  if(next==='wedding'){destinationBuffer.clear();journeyHTTPWarm.clear();}
   if(next==='intro'||next==='wedding'){pauseStory();}
   syncStoryUI();
   document.body.dataset.state = next;
@@ -1819,6 +1849,7 @@ $('utility-language').onclick=()=>{preferences.language=preferences.language==='
 document.addEventListener('visibilitychange',syncMusic);
 function handleDestinationVisibility(){
   destinationBuffer.pause(document.hidden);
+  if(document.hidden&&typeof journeyHTTPWarm!=='undefined')journeyHTTPWarm.clear();
   destinationParticles.visibility();
   if(document.hidden&&!tvVideoMode&&fullscreenVideo.active&&!fullscreenVideo.closing&&
     !fullscreenVideo.externalHold&&!destinationPlaybackFailed&&!destinationVideo.ended&&
@@ -1909,7 +1940,7 @@ function finishLoading(initialView = new URLSearchParams(location.search).get('v
   $('app').inert=false;$('utility-controls').inert=false;
   $('persistent-header').inert = $('bottom-nav').inert = false;
   syncMusic();
-  if(initialView!=='wedding')destinationBuffer.plan(0);
+  if(initialView!=='wedding'){destinationBuffer.plan(0);void journeyHTTPWarm.plan(0);}
   if (initialView === 'journey') { finishStartupCloud(); playJourneyTransition(); }
   else if (initialView === 'wedding') { finishStartupCloud(); playWeddingTransition(); }
   else playIntroTextAnimations();
@@ -1954,7 +1985,7 @@ $('entry-screen').focus({preventScroll:true});
 // Preload without audible playback while the entry screen is visible.
 if(useBufferedTVMusic&&config.audio.backgroundMusic){
   musicPlayer.src=/^(https?:|\/)/.test(config.audio.backgroundMusic)?config.audio.backgroundMusic:asset(config.audio.backgroundMusic);
-  try{musicPlayer.preload().catch(()=>{});}catch{}
+  try{musicPlayer.preload().then(()=>journeyHTTPWarm.plan(0)).catch(()=>{});}catch{}
 }
 
 // One monogram and one calligraphic name lockup, at every display size.
