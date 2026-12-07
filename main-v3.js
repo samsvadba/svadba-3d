@@ -1,5 +1,6 @@
 import { weddingMonogram, names } from './brand-v3.js';
 import { gsap } from 'gsap';
+import { STORY_DURATION } from './experiments/intro-particles/pacing.js';
 import config from './config-v3.js';
 import countries from './countries-v3.json';
 import './style-v3.css';
@@ -39,6 +40,7 @@ let destinationReady=false, lastDestinationIndex=-1;
 let entranceActive=false, autoStoryPending=false;
 let storyCycleEnd=-1;
 let storyActive=false, storyIndex=0, storyStarted=false, storyTimer, queuedDestination=null;
+let tvStorySync=null, tvIntroCue=null;
 let globeInitPromise, THREE, scene, camera, renderer, controls, globeGroup;
 let cameraMoving = false, hoveredIndex = -1;
 const globeSurface = $('globe-surface');
@@ -669,6 +671,8 @@ function enterJourneyFromIntro() {
   hideAllScreensImmediate(); showScreen('journey-scene');
   currentIndex = -1; storyIndex = 0; storyCycleEnd = -1; storyStarted = false;
   autoStoryPending = !reducedMotion.matches;
+  // Particle intro 17.2 s, journey reveal .7 + hold 2, first camera flight .95 + 1.65.
+  if(useBufferedTVMusic&&preferences.sound&&autoStoryPending)tvIntroCue=STORY_DURATION+.7+2+.95+1.65;
   journeyMotion.focus = 0; framing.x = 0; framing.y = offsetY;
   setState('journey'); setActiveNav('journey'); layoutDirty = true;
   journeyMotion.glass=reducedMotion.matches?1:0;
@@ -1372,6 +1376,13 @@ function flyToAndShow(index, travel=false) {
   loadGeographicDetail();
   setActiveNav('journey');
   const loc = locations[index];
+  if(storyActive&&useBufferedTVMusic&&tvStorySync){
+    const sync=tvStorySync;
+    if(index!==sync.index+1&&index!==sync.index)tvStorySync=null;
+    else if(index!==sync.index){
+      sync.index=index;sync.cue=sync.nextCue;sync.nextCue=null;sync.corrected=0;sync.lastCorrection=-Infinity;
+    }
+  }
   if(loc.fullscreenVideo)prepareFullscreenVideo(loc);
   destinationBuffer.plan(index+1,loc);
   if(storyActive&&loc.key==='trnava')originMarkers?.pulse(travel?2.05:1.5);
@@ -1550,11 +1561,17 @@ function syncStoryUI(){
 }
 
 function pauseStory(){
+  tvStorySync=null;tvIntroCue=null;
   storyActive=false;autoStoryPending=false;clearTimeout(storyTimer);queuedDestination=null;syncStoryUI();
 }
 function startStory(){
   if(state!=='journey'||cameraMoving)return;
   storyActive=true;storyStarted=true;syncStoryUI();
+  if(useBufferedTVMusic&&preferences.sound&&!reducedMotion.matches&&!tvVideoMode&&new URLSearchParams(location.search).get('sync')!=='0'){
+    // Start from the intended intro cue, or from the current song position for manual starts.
+    tvStorySync={index:storyIndex,cue:storyIndex===0&&tvIntroCue!==null?tvIntroCue:musicPlayer.elapsedTime+2.6,nextCue:null,corrected:0,lastCorrection:-Infinity};
+  }
+  tvIntroCue=null;
   flyToAndShow(storyIndex);
 }
 function interruptStoryGesture(){
@@ -1638,7 +1655,8 @@ function createBufferedTVMusic(AudioContextClass){
     get loop(){return loop;},set loop(value){loop=!!value;},
     get volume(){return level;},set volume(value){level=Math.max(0,Math.min(1,Number(value)||0));if(gain)gain.gain.value=level;},
     get paused(){return !source;},
-    get currentTime(){return source&&buffer?(offset+context.currentTime-startedAt)%buffer.duration:offset;},
+    get elapsedTime(){return source&&buffer?offset+context.currentTime-startedAt:offset;},
+    get currentTime(){return buffer?player.elapsedTime%buffer.duration:offset;},
     getAttribute(name){return name==='src'?url:null;},
     addEventListener(){}, // buffer playback does not compete for HTML media focus
     play(){
@@ -1659,7 +1677,7 @@ function createBufferedTVMusic(AudioContextClass){
     pause(){
       generation++;
       if(!source)return;
-      offset=player.currentTime;const node=source;source=null;node.onended=null;
+      offset=player.elapsedTime;const node=source;source=null;node.onended=null;
       try{node.stop();}catch{}node.disconnect();
     }
   };
@@ -1744,6 +1762,28 @@ function recoverMusicAfterVideoFocus(){
 }
 musicPlayer.addEventListener('pause',recoverMusicAfterVideoFocus);
 function toast(key){clearTimeout(toastTimer);$('utility-toast').dataset.key=key;$('utility-toast').textContent=t(key);$('utility-toast').hidden=false;toastTimer=setTimeout(()=>{$('utility-toast').hidden=true;},3200);}
+// Music is the reference clock in the TV automatic story only. Never change
+// the song, skip an entire location, or seek a film before it actually plays.
+destinationVideo.addEventListener('timeupdate',()=>{
+  const sync=tvStorySync;
+  if(!sync||!storyActive||!preferences.sound||musicPlayer.paused||!fullscreenVideo.active||
+    fullscreenVideo.closing||fullscreenVideo.externalHold||destinationVideo.paused||destinationVideo.seeking||
+    currentIndex!==sync.index||destinationVideo.currentTime<.15)return;
+  const length=destinationVideo.duration,clock=musicPlayer.elapsedTime,position=destinationVideo.currentTime;
+  if(!Number.isFinite(length)||length<=0||!Number.isFinite(clock))return;
+  if(!Number.isFinite(sync.cue))sync.cue=clock-position;
+  // Next clip starts after this full nominal duration, .6 s fade and 3.2 s flight.
+  sync.nextCue=sync.cue+length+.6+3.2;
+  const late=clock-sync.cue-position;
+  // Bounded corrections: keep at least 75% of each film and avoid seek loops.
+  const budget=Math.min(3,length*.25)-sync.corrected;
+  const correction=Math.min(late,budget,length-position-1);
+  if(late<.8||correction<.35||clock-sync.lastCorrection<1.5)return;
+  try{
+    destinationVideo.currentTime=position+correction;
+    sync.corrected+=correction;sync.lastCorrection=clock;
+  }catch{sync.lastCorrection=clock;}
+});
 function applyGlobeTheme(){
   if(!globeMaterial)return;
   // Recolour only while the mood changes or geometry is newly created.
@@ -1873,8 +1913,8 @@ $('next-btn').onclick = $('nav-journey').onclick = ()=>{pauseStory();if(state===
 $('header-home').onclick = $('nav-intro').onclick = ()=>{pauseStory();playIntroTextAnimations();};
 $('nav-wedding').onclick = ()=>{pauseStory();playWeddingTransition();};
 $('video-stop-btn').onclick = ()=>{pauseStory();closeModal();};
-$('video-skip-btn').onclick = nextMemory;
-$('destination-video-next').onclick = event => { event.stopPropagation(); nextMemory(); };
+$('video-skip-btn').onclick = ()=>{tvStorySync=null;nextMemory();};
+$('destination-video-next').onclick = event => { event.stopPropagation(); tvStorySync=null; nextMemory(); };
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !particleIntro?.active){pauseStory();closeModal();} });
 let previousOverview=overviewDistance();
 window.addEventListener('resize', () => {
