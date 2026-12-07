@@ -468,6 +468,18 @@ videoScene.addEventListener('keydown',event=>{
     if(!event.repeat && !event.target.disabled && !event.target.hidden)event.target.click();
     return;
   }
+  // VIDAA: allow a real remote OK gesture to recover a stalled first video.
+  if(!tvVideoReport && fullscreenVideo.active && !fullscreenVideo.closing && !fullscreenVideo.externalHold &&
+     (event.key==='Enter'||event.key==='Select'||event.key==='OK'||event.keyCode===13) &&
+     (destinationPlaybackFailed || destinationVideo.paused || destinationVideo.currentTime<0.05) &&
+     (event.target===videoScene || event.target===$('destination-video-close') || event.target===destinationVideo)){
+    event.preventDefault();event.stopPropagation();
+    if(!event.repeat){
+      destinationPlaybackFailed=true;
+      retryFullscreenVideo();
+    }
+    return;
+  }
   if(event.key!=='Tab')return;
   const diagnosticButtons=tvVideoReport?[...videoScene.querySelectorAll('#tv-video-diagnostics button')]:[];
   const focusable=[...diagnosticButtons,$('destination-video-highlight'),instagramCopy,instagramCopyField,$('destination-video-next'),$('destination-video-close'),$('destination-video-retry')].filter(el=>el&&!el.hidden&&!el.disabled);
