@@ -1919,12 +1919,12 @@ let loadTimeout;
 $('pl-skip-btn').onclick = () => finishLoading();
 $('preloader-percentage').textContent = '50%';
 $('loading-ring').style.setProperty('--p','50%');
-let entryStartPending=false;
 function dismissEntryScreen(){
   const entry=$('entry-screen');
   entry.inert=true;delete document.body.dataset.entryPending;
   gsap.to(entry,{autoAlpha:0,duration:duration(.35),onComplete:()=>{entry.hidden=true;}});
 }
+let entryStartPending=false;
 $('entry-button').onclick=()=>{
   if(loaded||entryStartPending)return;
   // Some Safari versions require the request to come from the entry tap.
