@@ -1876,7 +1876,7 @@ $('entry-button').onclick=()=>{
   preferences.sound=true;savePreference('sm-sound','on');syncMusic(true);syncSoundControl();
   // Prime the actual shared Journey player synchronously inside the entry click.
   if(!tvVideoMode){
-    if(/VIDAA|Hisense|SmartTV|Smart-TV|HbbTV/i.test(navigator.userAgent)||new URLSearchParams(location.search).get('tv')==='1'){
+    if((typeof navigator!=='undefined'&&/VIDAA|Hisense|SmartTV|Smart-TV|HbbTV/i.test(navigator.userAgent||''))||(typeof location!=='undefined'&&typeof URLSearchParams!=='undefined'&&new URLSearchParams(location.search).get('tv')==='1')){
       const first=locations.find(loc=>loc.fullscreenVideo);
       if(first){
         try{
