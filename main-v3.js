@@ -90,7 +90,7 @@ const tvDiagnostics=createTVVideoDiagnostics({
   onRetry:retryFullscreenVideo,
   onVariant:switchTVVideoVariant,onDirectPlay:playTVVideoDirectly,
   onBack:()=>{pauseStory();closeFullscreenVideo();},onSound:()=>toggleMusic(),
-  readMusic:()=>({enabled:preferences.sound,paused:music.paused,time:music.currentTime,error:music.error?.code}),
+  readMusic:()=>({enabled:preferences.sound,paused:musicPlayer.paused,time:musicPlayer.currentTime,error:musicPlayer.error?.code}),
   readWatchdog:()=>destinationWatchdog.snapshot(),
   readControl:()=>({active:fullscreenVideo.active,closing:fullscreenVideo.closing,InstagramHold:fullscreenVideo.externalHold,failed:destinationPlaybackFailed,promisePending:!!destinationPlaybackPending,autoWaiting:diagnosticAutoWaiting,deferred:!!destinationDeferredPlay,epoch:destinationPlaybackEpoch,city:currentIndex}),
 });
@@ -162,7 +162,7 @@ function resetFullscreenVideo() {
   gsap.killTweensOf(destinationVideo);
   destinationPlaybackPending=null;destinationVideo.autoplay=false;
   destinationVideo.pause();
-  if(destinationVideo.hasAttribute('src')&&!destinationVideo.dataset?.entryPrimed){
+  if(destinationVideo.hasAttribute('src')){
     destinationVideo.removeAttribute('src');destinationVideo.load();
   }
   videoScene.inert=true;videoScene.setAttribute('aria-hidden','true');
@@ -198,12 +198,7 @@ function prepareFullscreenVideo(loc) {
     ? [tvVideoVariant===1?destinationVideoUrl(loc.fullscreenVideo):loc.fullscreenVideo]
     : destinationVideoSources(loc.fullscreenVideo,destinationVideo);
   tvDiagnostics.prepare(loc,destinationSources[0]);
-  const primedSource=destinationVideo.dataset?.entryPrimed;
-  if(destinationVideo.dataset)delete destinationVideo.dataset.entryPrimed;
-  if(primedSource&&primedSource===destinationVideo.getAttribute('src')&&destinationSources.includes(primedSource)&&!destinationVideo.error){
-    destinationSources=[primedSource,...destinationSources.filter(source=>source!==primedSource)];
-    if(destinationVideo.currentTime>0)try{destinationVideo.currentTime=0;}catch{}
-  }else{destinationVideo.src=destinationSources[0];destinationVideo.load();}
+  destinationVideo.src=destinationSources[0];destinationVideo.load();
   $('destination-video-title').textContent=cityName(loc);
   $('destination-video-country').textContent=loc.key==='trnava'?memoryLocation(loc):countryText(loc);
   const highlight=$('destination-video-highlight');
@@ -471,18 +466,6 @@ videoScene.addEventListener('keydown',event=>{
   if(retry && (event.key==='Enter'||event.key==='Select'||event.key==='OK'||event.keyCode===13)){
     event.preventDefault();event.stopPropagation();
     if(!event.repeat && !event.target.disabled && !event.target.hidden)event.target.click();
-    return;
-  }
-  // VIDAA: allow a real remote OK gesture to recover a stalled first video.
-  if(!tvVideoReport && fullscreenVideo.active && !fullscreenVideo.closing && !fullscreenVideo.externalHold &&
-     (event.key==='Enter'||event.key==='Select'||event.key==='OK'||event.keyCode===13) &&
-     (destinationPlaybackFailed || destinationVideo.paused || destinationVideo.currentTime<0.05) &&
-     (event.target===videoScene || event.target===$('destination-video-close') || event.target===destinationVideo)){
-    event.preventDefault();event.stopPropagation();
-    if(!event.repeat){
-      destinationPlaybackFailed=true;
-      retryFullscreenVideo();
-    }
     return;
   }
   if(event.key!=='Tab')return;
@@ -1602,10 +1585,56 @@ function getParticleTheme() {
   return theme;
 }
 const appliedGlobeTheme={material:null,revision:null,markers:0};
-const music=new Audio();music.loop=true;music.preload='none';music.crossOrigin='anonymous';music.volume=0;music.id='background-music';music.hidden=true;document.body.append(music);
+const music=new Audio();
+// VIDAA can stall video while an HTMLAudioElement owns the media pipeline.
+// Decode the existing soundtrack once, then use a buffer source, not a second media element.
+function createBufferedTVMusic(AudioContextClass){
+  let context,gain,buffer,loading,source,offset=0,startedAt=0,level=0,generation=0;
+  let url,loop=true;
+  const player={
+    get src(){return url;},set src(value){url=value;},
+    get loop(){return loop;},set loop(value){loop=!!value;},
+    get volume(){return level;},set volume(value){level=Math.max(0,Math.min(1,Number(value)||0));if(gain)gain.gain.value=level;},
+    get paused(){return !source;},
+    get currentTime(){return source&&buffer?(offset+context.currentTime-startedAt)%buffer.duration:offset;},
+    getAttribute(name){return name==='src'?url:null;},
+    addEventListener(){}, // buffer playback does not compete for HTML media focus
+    play(){
+      if(source)return Promise.resolve();
+      const request=++generation;
+      if(!context){context=new AudioContextClass();gain=context.createGain();gain.gain.value=level;gain.connect(context.destination);}
+      // Resume synchronously in the actual user gesture, before the network/decode work.
+      const resumed=context.state==='running'?Promise.resolve():Promise.resolve(context.resume());
+      if(!loading)loading=fetch(url).then(response=>{if(!response.ok)throw Error('Music HTTP '+response.status);return response.arrayBuffer();})
+        .then(bytes=>new Promise((resolve,reject)=>{const decoded=context.decodeAudioData(bytes,resolve,reject);if(decoded&&typeof decoded.then==='function')decoded.then(resolve,reject);}))
+        .then(decoded=>{buffer=decoded;return decoded;}).catch(error=>{loading=null;throw error;});
+      return Promise.all([resumed,loading]).then(()=>{
+        if(request!==generation||source)return;
+        if(!buffer||!buffer.duration)throw Error('Empty music buffer');
+        const node=context.createBufferSource();node.buffer=buffer;node.loop=loop;node.connect(gain);
+        startedAt=context.currentTime;source=node;
+        try{node.start(0,offset%buffer.duration);}catch(error){source=null;node.disconnect();throw error;}
+        node.onended=()=>{if(source===node){source=null;offset=0;node.disconnect();}};
+      });
+    },
+    pause(){
+      generation++;
+      if(!source)return;
+      offset=player.currentTime;const node=source;source=null;node.onended=null;
+      try{node.stop();}catch{}node.disconnect();
+    }
+  };
+  return player;
+}
+const tvMusicRequested=(typeof navigator!=='undefined'&&/VIDAA|Hisense|SmartTV|Smart-TV|HbbTV/i.test(navigator.userAgent||''))||(typeof location!=='undefined'&&typeof URLSearchParams!=='undefined'&&new URLSearchParams(location.search).get('tv')==='1');
+const TVAudioContext=typeof window!=='undefined'&&(window.AudioContext||window.webkitAudioContext);
+const useBufferedTVMusic=!!(tvMusicRequested&&TVAudioContext);
+const musicPlayer=useBufferedTVMusic?createBufferedTVMusic(TVAudioContext):music;
+musicPlayer.loop=true;musicPlayer.volume=0;
+if(!useBufferedTVMusic){music.preload='none';music.crossOrigin='anonymous';music.id='background-music';music.hidden=true;document.body.append(music);}
 let musicBlocked=false,musicPlayPending=null,musicPlayGesture=false,musicAttempt=0,musicFailed=false,toastTimer;
 let musicVideoRecoveryUntil=0,musicVideoRecoveryUsed=false;
-music.addEventListener('error',()=>{musicAttempt++;musicPlayPending=null;musicPlayGesture=false;musicBlocked=false;musicFailed=true;music.pause();preferences.sound=false;savePreference('sm-sound','off');applyLanguage();toast('musicUnavailable');});
+musicPlayer.addEventListener('error',()=>{musicAttempt++;musicPlayPending=null;musicPlayGesture=false;musicBlocked=false;musicFailed=true;musicPlayer.pause();preferences.sound=false;savePreference('sm-sound','off');applyLanguage();toast('musicUnavailable');});
 const t=key=>config.ui[preferences.language][key]||key;
 const localized=value=>typeof value==='object'?value?.[preferences.language]||value?.sk:value;
 const cityName=loc=>localized(loc.names)||loc.name;
@@ -1622,22 +1651,22 @@ function syncMusic(userGesture=false){
   if(!preferences.sound||document.hidden||musicFailed||!config.audio.backgroundMusic){
     musicAttempt++;musicPlayPending=null;musicPlayGesture=false;
     if(!preferences.sound||musicFailed)musicBlocked=false;
-    gsap.killTweensOf(music);music.pause();syncSoundControl();return;
+    gsap.killTweensOf(musicPlayer);musicPlayer.pause();syncSoundControl();return;
   }
   // A rejected autoplay attempt waits for a real gesture, without timer/focus retries.
   if(musicBlocked&&!userGesture)return;
   if(userGesture)musicBlocked=false;
-  if(!music.getAttribute('src'))music.src=/^(https?:|\/)/.test(config.audio.backgroundMusic)?config.audio.backgroundMusic:asset(config.audio.backgroundMusic);
+  if(!musicPlayer.getAttribute('src'))musicPlayer.src=/^(https?:|\/)/.test(config.audio.backgroundMusic)?config.audio.backgroundMusic:asset(config.audio.backgroundMusic);
   if(musicPlayPending)return;
-  if(!music.paused){syncSoundControl();return;}
+  if(!musicPlayer.paused){syncSoundControl();return;}
   const attempt=++musicAttempt;
   const blocked=()=>{
     if(attempt!==musicAttempt||!preferences.sound||document.hidden)return;
-    musicBlocked=true;music.pause();gsap.killTweensOf(music);music.volume=0;
+    musicBlocked=true;musicPlayer.pause();gsap.killTweensOf(musicPlayer);musicPlayer.volume=0;
     syncSoundControl();
   };
   let playing;
-  try{playing=Promise.resolve(music.play());}catch(error){playing=Promise.reject(error);}
+  try{playing=Promise.resolve(musicPlayer.play());}catch(error){playing=Promise.reject(error);}
   const pending=playing;
   musicPlayGesture=userGesture;
   musicPlayPending=pending;
@@ -1645,8 +1674,8 @@ function syncMusic(userGesture=false){
     if(attempt!==musicAttempt||!preferences.sound||document.hidden)return;
     musicBlocked=false;syncSoundControl();
   },blocked).finally(()=>{if(attempt===musicAttempt){musicPlayPending=null;musicPlayGesture=false;}});
-  gsap.killTweensOf(music);
-  gsap.to(music,{volume:.45,duration:.8,ease:'sine.inOut'});
+  gsap.killTweensOf(musicPlayer);
+  gsap.to(musicPlayer,{volume:.45,duration:.8,ease:'sine.inOut'});
 }
 function toggleMusic(){
   preferences.sound=!preferences.sound;
@@ -1657,11 +1686,11 @@ function toggleMusic(){
 // Some TV media stacks pause existing audio while acquiring a video decoder.
 // Recover once during that handover; never override mute, a hidden tab or Instagram.
 function recoverMusicAfterVideoFocus(){
-  if(!preferences.sound||document.hidden||musicBlocked||musicFailed||musicVideoRecoveryUsed||!fullscreenVideo.active||fullscreenVideo.closing||fullscreenVideo.externalHold||performance.now()>musicVideoRecoveryUntil)return;
+  if(useBufferedTVMusic||!preferences.sound||document.hidden||musicBlocked||musicFailed||musicVideoRecoveryUsed||!fullscreenVideo.active||fullscreenVideo.closing||fullscreenVideo.externalHold||performance.now()>musicVideoRecoveryUntil)return;
   musicVideoRecoveryUsed=true;
   queueMicrotask(()=>{if(preferences.sound&&!document.hidden&&fullscreenVideo.active&&!fullscreenVideo.closing&&!fullscreenVideo.externalHold)syncMusic();});
 }
-music.addEventListener('pause',recoverMusicAfterVideoFocus);
+musicPlayer.addEventListener('pause',recoverMusicAfterVideoFocus);
 function toast(key){clearTimeout(toastTimer);$('utility-toast').dataset.key=key;$('utility-toast').textContent=t(key);$('utility-toast').hidden=false;toastTimer=setTimeout(()=>{$('utility-toast').hidden=true;},3200);}
 function applyGlobeTheme(){
   if(!globeMaterial)return;
@@ -1879,24 +1908,8 @@ $('entry-button').onclick=()=>{
   requestStoryWakeLockAtEntry();
   // Keep play() inside this real click, before imports or animation promises.
   preferences.sound=true;savePreference('sm-sound','on');syncMusic(true);syncSoundControl();
-  // Prime the actual shared Journey player synchronously inside the entry click.
-  if(!tvVideoMode){
-    if((typeof navigator!=='undefined'&&/VIDAA|Hisense|SmartTV|Smart-TV|HbbTV/i.test(navigator.userAgent||''))||(typeof location!=='undefined'&&typeof URLSearchParams!=='undefined'&&new URLSearchParams(location.search).get('tv')==='1')){
-      const first=locations.find(loc=>loc.fullscreenVideo);
-      if(first){
-        try{
-          destinationVideo.muted=true;destinationVideo.defaultMuted=true;destinationVideo.volume=0;
-          destinationVideo.playsInline=true;destinationVideo.preload='auto';
-          destinationVideo.src=destinationVideoSources(first.fullscreenVideo,destinationVideo)[0];
-          destinationVideo.dataset.entryPrimed=destinationVideo.getAttribute('src');
-          const priming=destinationVideo.play();
-          if(priming&&typeof priming.then==='function')priming.then(()=>{
-            if(!fullscreenVideo.active)destinationVideo.pause();
-          }).catch(()=>{});
-        }catch(error){console.warn('TV entry video activation:',error);}
-      }
-    }else destinationVideo.load();
-  }
+  // Keep the original video initialization; TV music uses a separate Web Audio path.
+  if(!tvVideoMode)destinationVideo.load();
   dismissEntryScreen();
   finishLoading();
 };
