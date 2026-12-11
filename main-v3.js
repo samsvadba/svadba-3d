@@ -1546,6 +1546,11 @@ function requestStoryWakeLockAtEntry(){
 
 function syncStoryUI(){
   syncJourneyWakeLock();
+  const hint=typeof document.querySelector==='function'?document.querySelector('#journey-instruction p'):null;
+  if(hint?.firstChild){
+    const copy=t(storyActive?'journeyPlaying':autoStoryPending?'journey1':'journeyManual');
+    if(hint.firstChild.textContent!==copy){hint.firstChild.textContent=copy;layoutDirty=true;}
+  }
   const button=$('story-play');if(!button)return;
   if (state === 'intro' && particleIntro?.active) {
     const playing = particleIntro.mode === 'auto';
