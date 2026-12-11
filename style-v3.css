@@ -88,11 +88,28 @@ body,#journey-scene,#final-transition-screen,.city-label,.memory{transition:back
 body[data-state="intro"] #utility-controls{color:var(--intro-ink)}
 body[data-state="loading"] #utility-controls,body[data-fullscreen-video] #utility-controls{visibility:hidden;pointer-events:none}
 #utility-toast{position:fixed;z-index:90;left:50%;bottom:calc(env(safe-area-inset-bottom) + 124px);transform:translateX(-50%);max-width:calc(100vw - 40px);width:max-content;padding:12px 18px;background:var(--paper);color:var(--ink);border:1px solid var(--line);font:12px/1.5 'DM Sans',sans-serif;text-align:center}
-#music-credit{position:fixed;z-index:91;top:88px;top:calc(env(safe-area-inset-top) + 88px);left:5%;right:5%;margin:0;text-align:center;pointer-events:none;color:var(--ink);font:400 13px/1.5 'DM Sans',sans-serif;letter-spacing:.04em}
-#music-credit:not(:empty){animation:music-credit 4.5s ease-in-out forwards}
-@keyframes music-credit{0%{opacity:0}12%,84%{opacity:1}100%{opacity:0;visibility:hidden}}
-@media(prefers-reduced-motion:reduce){#music-credit:not(:empty){animation-name:music-credit-still;animation-timing-function:step-end}}
-@keyframes music-credit-still{from{visibility:visible}to{visibility:hidden}}
+/* One real sound button: a short track-title morph, then the original icon.
+   The row fits narrow phones without covering the navigation or other controls. */
+#utility-controls #utility-sound{position:relative;flex:0 0 auto;min-width:44px;grid-template:1fr / 1fr}
+#utility-sound>svg,#utility-sound>#music-credit{grid-area:1 / 1;place-self:center}
+#utility-sound>#music-credit{display:block;width:100%;margin:0;opacity:0;visibility:hidden;pointer-events:none;color:inherit;text-align:center;font:400 10px/1.2 'DM Sans',sans-serif;letter-spacing:0;white-space:pre-line;overflow-wrap:normal}
+#utility-controls[data-track-credit] #utility-sound[aria-pressed="true"]{--track-width:clamp(44px,calc(100vw - 248px),156px);animation:sound-track-width 4.5s ease-in-out}
+#utility-controls[data-track-credit] #utility-sound[aria-pressed="true"]>svg{animation:sound-track-icon 4.5s ease-in-out}
+#utility-controls[data-track-credit] #utility-sound[aria-pressed="true"]>#music-credit{animation:sound-track-label 4.5s ease-in-out}
+@keyframes sound-track-width{0%,100%{width:44px;padding-inline:8px}12%,84%{width:var(--track-width);padding-inline:3px}}
+@keyframes sound-track-icon{0%,100%{opacity:1}8%,88%{opacity:0}}
+@keyframes sound-track-label{0%,100%{opacity:0;visibility:hidden}8%,88%{opacity:0;visibility:visible}16%,80%{opacity:1;visibility:visible}}
+@media(max-width:500px){
+  #utility-controls[data-track-credit]{animation:sound-track-gap 4.5s ease-in-out}
+  @keyframes sound-track-gap{0%,100%{gap:clamp(4px,calc((100vw - 288px)/5),16px)}12%,84%{gap:4px}}
+}
+@media(prefers-reduced-motion:reduce){
+  #utility-controls[data-track-credit],#utility-controls[data-track-credit] #utility-sound[aria-pressed="true"],#utility-controls[data-track-credit] #utility-sound[aria-pressed="true"]>svg,#utility-controls[data-track-credit] #utility-sound[aria-pressed="true"]>#music-credit{animation-timing-function:step-end}
+  @keyframes sound-track-width{0%,99%{width:var(--track-width);padding-inline:3px}100%{width:44px;padding-inline:8px}}
+  @keyframes sound-track-icon{0%,99%{opacity:0}100%{opacity:1}}
+  @keyframes sound-track-label{0%,99%{opacity:1;visibility:visible}100%{opacity:0;visibility:hidden}}
+  @keyframes sound-track-gap{0%,99%{gap:4px}100%{gap:clamp(4px,calc((100vw - 288px)/5),16px)}}
+}
 @media(max-width:767px){#journey-instruction{bottom:164px}.memory{bottom:155px}.intro-caption{bottom:165px}}
 @media(prefers-reduced-motion:reduce){body,#journey-scene,#final-transition-screen,.city-label,.memory,#utility-controls{transition:none}}
 

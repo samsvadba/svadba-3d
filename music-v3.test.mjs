@@ -25,7 +25,7 @@ function harness(saved={},tvVideoMode=false) {
   const storage=new Map(Object.entries(saved)),attributes=new Map(),events=new Map();
   const sound={setAttribute:(key,value)=>attributes.set(key,value),getAttribute:key=>attributes.get(key)};
   const stats={audio:0,storyCalls:0,entries:0,videoLoads:0,wakePrepared:0};
-  const entry={},entryWedding={},entryScreen={};
+  const entry={},entryWedding={},entryScreen={},credit={textContent:''},controls={attrs:new Map(),setAttribute(key,value){this.attrs.set(key,value);},removeAttribute(key){this.attrs.delete(key);}};
   const document={hidden:false,body:{dataset:{entryPending:'true'},append(){}},addEventListener:(type,fn)=>events.set(type,fn)};
   const fullscreenVideo={active:false,closing:false,externalHold:false};
   class AudioMock {
@@ -40,13 +40,13 @@ function harness(saved={},tvVideoMode=false) {
     tvVideoMode,destinationVideo:{load(){assert.equal(stats.entries,0);stats.videoLoads++;}},
     requestStoryWakeLockAtEntry(){assert.equal(stats.entries,0);stats.wakePrepared++;},
     localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
-    $:id=>({ 'entry-button':entry,'entry-wedding':entryWedding,'entry-screen':entryScreen,'utility-sound':sound })[id],t:key=>key,
+    $:id=>({ 'entry-button':entry,'entry-wedding':entryWedding,'entry-screen':entryScreen,'utility-sound':sound,'music-credit':credit,'utility-controls':controls })[id],t:key=>key,
     pauseStory:()=>stats.storyCalls++,particleIntro:{toggle:()=>stats.storyCalls++},
     applyLanguage(){},toast(){},
     gsap:{killTweensOf(){},to(target,options){if('volume' in options)target.volume=options.volume;options.onComplete?.();}},
   });
   vm.runInContext(production,context);
-  return {...context.player,storage,sound,stats,document,events,fullscreenVideo,entryScreen};
+  return {...context.player,storage,sound,stats,document,events,fullscreenVideo,entryScreen,credit,controls};
 }
 
 for(const saved of [{},{'sm-sound':'on'},{'sm-sound':'off'}]) {
@@ -84,6 +84,18 @@ for(const saved of [{},{'sm-sound':'on'},{'sm-sound':'off'}]) {
   assert.equal(app.music.paused,true,'Explicit mute remains off');
   assert.equal(app.stats.storyCalls,0);
 }
+const creditApp=harness();
+creditApp.sound.onclick();await settle();
+creditApp.music.listeners.get('playing')();
+assert.equal(creditApp.credit.textContent,'The Rolling Stones\nShe’s a Rainbow');
+assert.equal(creditApp.controls.attrs.has('data-track-credit'),true,'track label expands the sound control only on playback');
+creditApp.sound.onclick();await settle();
+assert.equal(creditApp.credit.textContent,'');
+assert.equal(creditApp.controls.attrs.has('data-track-credit'),false,'mute immediately restores the original icon');
+assert.equal(creditApp.music.paused,true);
+creditApp.sound.onclick();await settle();
+creditApp.music.listeners.get('playing')();
+assert.equal(creditApp.controls.attrs.has('data-track-credit'),true,'explicit re-enable can show the title again');
 const entry=harness();
 entry.enter();
 assert.equal(entry.stats.wakePrepared,1,'the screen lock request starts in the entry tap');

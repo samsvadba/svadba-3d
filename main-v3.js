@@ -1706,8 +1706,9 @@ let musicBlocked=false,musicPlayPending=null,musicPlayGesture=false,musicAttempt
 let musicVideoRecoveryUntil=0,musicVideoRecoveryUsed=false;
 function showMusicCredit(){
   const credit=$('music-credit');
-  if(preferences.sound&&!document.hidden&&!musicPlayer.paused&&!credit.textContent){
-    credit.textContent='The Rolling Stones – She’s a Rainbow';
+  if(credit&&preferences.sound&&!document.hidden&&!musicPlayer.paused&&!credit.textContent){
+    credit.textContent='The Rolling Stones\nShe’s a Rainbow';
+    $('utility-controls')?.setAttribute('data-track-credit','');
   }
 }
 if(!useBufferedTVMusic)music.addEventListener('playing',showMusicCredit);
@@ -1719,6 +1720,11 @@ const countryText=loc=>preferences.language==='en'?(loc.countryEn||loc.subname):
 const memoryLocation=loc=>loc.special==='engagement'?`${t('engagement')} · ${loc.subname}`:preferences.language==='en'?(loc.descriptionEn||countryText(loc)):(loc.description||loc.subname);
 function syncSoundControl(){
   const enabled=preferences.sound;
+  if(!enabled){
+    const credit=$('music-credit');
+    if(credit)credit.textContent='';
+    $('utility-controls')?.removeAttribute('data-track-credit');
+  }
   $('utility-sound').setAttribute('aria-pressed',String(enabled));
   $('utility-sound').setAttribute('aria-label',t(enabled?'soundOn':'soundOff'));
   $('utility-sound').title=$('utility-sound').getAttribute('aria-label');
