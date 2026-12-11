@@ -1704,6 +1704,13 @@ musicPlayer.loop=true;musicPlayer.volume=0;
 if(!useBufferedTVMusic){music.preload='none';music.crossOrigin='anonymous';music.id='background-music';music.hidden=true;document.body.append(music);}
 let musicBlocked=false,musicPlayPending=null,musicPlayGesture=false,musicAttempt=0,musicFailed=false,toastTimer;
 let musicVideoRecoveryUntil=0,musicVideoRecoveryUsed=false;
+function showMusicCredit(){
+  const credit=$('music-credit');
+  if(preferences.sound&&!document.hidden&&!musicPlayer.paused&&!credit.textContent){
+    credit.textContent='The Rolling Stones – She’s a Rainbow';
+  }
+}
+if(!useBufferedTVMusic)music.addEventListener('playing',showMusicCredit);
 musicPlayer.addEventListener('error',()=>{musicAttempt++;musicPlayPending=null;musicPlayGesture=false;musicBlocked=false;musicFailed=true;musicPlayer.pause();preferences.sound=false;savePreference('sm-sound','off');applyLanguage();toast('musicUnavailable');});
 const t=key=>config.ui[preferences.language][key]||key;
 const localized=value=>typeof value==='object'?value?.[preferences.language]||value?.sk:value;
@@ -1743,6 +1750,7 @@ function syncMusic(userGesture=false){
   pending.then(()=>{
     if(attempt!==musicAttempt||!preferences.sound||document.hidden)return;
     musicBlocked=false;syncSoundControl();
+    if(useBufferedTVMusic)showMusicCredit();
   },blocked).finally(()=>{if(attempt===musicAttempt){musicPlayPending=null;musicPlayGesture=false;}});
   gsap.killTweensOf(musicPlayer);
   gsap.to(musicPlayer,{volume:.45,duration:.8,ease:'sine.inOut'});

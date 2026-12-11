@@ -88,6 +88,11 @@ body,#journey-scene,#final-transition-screen,.city-label,.memory{transition:back
 body[data-state="intro"] #utility-controls{color:var(--intro-ink)}
 body[data-state="loading"] #utility-controls,body[data-fullscreen-video] #utility-controls{visibility:hidden;pointer-events:none}
 #utility-toast{position:fixed;z-index:90;left:50%;bottom:calc(env(safe-area-inset-bottom) + 124px);transform:translateX(-50%);max-width:calc(100vw - 40px);width:max-content;padding:12px 18px;background:var(--paper);color:var(--ink);border:1px solid var(--line);font:12px/1.5 'DM Sans',sans-serif;text-align:center}
+#music-credit{position:fixed;z-index:91;top:88px;top:calc(env(safe-area-inset-top) + 88px);left:5%;right:5%;margin:0;text-align:center;pointer-events:none;color:var(--ink);font:400 13px/1.5 'DM Sans',sans-serif;letter-spacing:.04em}
+#music-credit:not(:empty){animation:music-credit 4.5s ease-in-out forwards}
+@keyframes music-credit{0%{opacity:0}12%,84%{opacity:1}100%{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){#music-credit:not(:empty){animation-name:music-credit-still;animation-timing-function:step-end}}
+@keyframes music-credit-still{from{visibility:visible}to{visibility:hidden}}
 @media(max-width:767px){#journey-instruction{bottom:164px}.memory{bottom:155px}.intro-caption{bottom:165px}}
 @media(prefers-reduced-motion:reduce){body,#journey-scene,#final-transition-screen,.city-label,.memory,#utility-controls{transition:none}}
 
