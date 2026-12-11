@@ -529,33 +529,12 @@ const config = {
         "answerKey": "wFaqArrivalA"
       },
       {
-        "questionKey": "wFaqPlusOneQ",
-        "answerKey": "wFaqPlusOneA"
-      },
-      {
-        "questionKey": "wFaqChildrenQ",
-        "answerKey": "wFaqChildrenA"
-      },
-      {
-        "questionKey": "wFaqDressQ",
-        "answerKey": "wFaqDressA"
-      },
-      {
-        "questionKey": "wFaqDietQ",
-        "answerKey": "wFaqDietA",
-        "tab": "rsvp"
-      },
-      {
         "questionKey": "wFaqPhotosQ",
         "answerKey": "wFaqPhotosA"
       },
       {
         "questionKey": "wFaqMenuQ",
         "answerKey": "wFaqMenuA"
-      },
-      {
-        "questionKey": "wFaqDrinksQ",
-        "answerKey": "wFaqDrinksA"
       },
       {
         "questionKey": "wFaqGiftsQ",

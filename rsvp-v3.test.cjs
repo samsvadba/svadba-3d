@@ -191,6 +191,7 @@ for (const lang of ['sk', 'en']) {
   assert.ok(!/14:00|14:15/.test(JSON.stringify(config.ui[lang])));
   assert.ok(!/doplníme|will be announced|coming soon|soon\./i.test(['wFaqPlusOneA', 'wFaqContactA', 'wFaqRsvpA'].map(key=>config.ui[lang][key]).join(' ')), 'Final FAQ answers must not contain placeholders');
   const faqKeys = Array.from(config.wedding.faq, item => item.questionKey);
+  assert.deepEqual(faqKeys, ['wFaqCeremonyQ','wFaqReceptionQ','wFaqTransportQ','wFaqParkingQ','wFaqLodgingQ','wFaqArrivalQ','wFaqPhotosQ','wFaqMenuQ','wFaqGiftsQ','wFaqContactQ','wFaqRsvpQ']);
   assert.equal(new Set(faqKeys).size, faqKeys.length, 'No duplicate FAQ entries');
   for (const item of config.wedding.faq) {
     assert.ok(config.ui[lang][item.questionKey], item.questionKey);

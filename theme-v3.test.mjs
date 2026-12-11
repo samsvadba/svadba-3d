@@ -6,11 +6,10 @@ import * as THREE from 'three';
 import './public/theme-v3.js';
 
 const api = globalThis.SMWeddingTheme;
-const ids = ['classic', 'olive', 'purple'];
+const ids = ['classic', 'olive'];
 const expected = {
   classic: ['#20221f', '#f8f8f8', '#ece9df', '#282828'],
   olive: ['#303D29', '#F4EBDC', '#F4EBDC', '#303D29'],
-  purple: ['#5B247F', '#C8A2E9', '#C8A2E9', '#5B247F'],
 };
 const linear = hex => [1, 3, 5].map(i => {
   const v = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -33,17 +32,8 @@ for (const id of ids) for (const mode of ['light', 'dark']) {
   for (const name of ['paper', 'ink', 'muted', 'accent', 'line', 'border', 'surface', 'globe-line', 'globe-point']) {
     assert.match(theme.tokens[name], /^#[0-9a-f]{6}$/i, `${id}/${mode}: ${name}`);
   }
-  if (theme.colored) {
-    const foreground = mode === 'dark' ? third : fourth;
-    for (const name of ['ink', 'muted', 'accent', 'line', 'border', 'globe-line', 'globe-point', 'origin', 'connector', 'selected-border']) {
-      assert.equal(theme.tokens[name], foreground, 'Purple graphics and text must use the opposite purple shade');
-    }
-    for (const name of ['surface', 'bg-secondary', 'media-paper', 'video-backdrop', 'embed-paper']) assert.equal(theme.tokens[name], theme.tokens.paper);
-    assert.equal(theme.tokens['video-ink'], light, 'Video captions retain the light purple foreground');
-    assert.equal(api.get(id, mode === 'dark' ? 'light' : 'dark').tokens.ink, theme.tokens.paper, 'Mode changes must swap the same two purple colors');
-    for (const name of ['ink', 'muted']) assert.ok(api.contrast(theme.tokens[name], theme.tokens.paper) >= 4.5, `${id}/${mode}: ${name} requires 4.5:1`);
-    for (const name of ['border', 'globe-line', 'globe-point']) assert.ok(api.contrast(theme.tokens[name], theme.tokens.paper) >= 3, `${id}/${mode}: ${name} requires 3:1`);
-  } else assert.equal(theme.tokens.ink, mode === 'dark' ? third : fourth);
+  assert.equal(theme.tokens.ink, mode === 'dark' ? third : fourth);
+  assert.ok(api.contrast(theme.tokens.ink,theme.tokens.paper)>=4.5);
   assert.deepEqual(theme.colors.paper, linear(theme.tokens.paper));
   assert.deepEqual(theme.colors.ink, linear(theme.tokens.ink));
   assert.deepEqual(theme.colors.line, linear(theme.tokens['globe-line']));
@@ -57,17 +47,17 @@ for (const id of ids) for (const mode of ['light', 'dark']) {
   assert.equal(restored, theme, 'Existing storage keys must restore the exact selection');
 }
 assert.equal(api.get('unknown', 'light'), api.get('classic', 'light'));
-for (const removed of ['red', 'orange', 'yellow', 'green', 'turquoise', 'blue', 'indigo']) {
+for (const removed of ['red', 'orange', 'yellow', 'green', 'turquoise', 'blue', 'indigo', 'purple']) {
   for (const mode of ['light', 'dark']) assert.equal(api.restore(storage({'sm-palette': removed, 'sm-theme': mode})), api.get('classic', mode), 'Removed saved colors must fall back safely and preserve mode');
 }
-assert.equal(api.get('purple', 'invalid'), api.get('purple', 'dark'));
+assert.equal(api.get('purple', 'invalid'), api.get('classic', 'dark'));
 const localTime = (hour,minute=0) => new Date(2026,10,16,hour,minute);
 for (const [time,mode] of [[localTime(6,59),'dark'],[localTime(7),'light'],[localTime(18,59),'light'],[localTime(19),'dark']]) {
   assert.equal(api.restore(storage({}),time), api.get('classic',mode));
   assert.equal(api.restore(storage({'sm-theme':'invalid'}),time), api.get('classic',mode));
 }
 assert.equal(api.restore({getItem() {throw new Error('Storage blocked');}},localTime(12)), api.get('classic','light'));
-assert.equal(api.restore(storage({'sm-theme':'dark','sm-palette':'purple'}),localTime(12)), api.get('purple','dark'));
+assert.equal(api.restore(storage({'sm-theme':'dark','sm-palette':'purple'}),localTime(12)), api.get('classic','dark'));
 assert.equal(api.restore(storage({'sm-theme':'light'}),localTime(22)), api.get('classic','light'));
 
 // Execute the exact blocking head script with browser-like roots, before main loads.
@@ -164,4 +154,4 @@ for (const id of ids) for (const mode of ['light', 'dark']) {
   context.applyGlobeTheme(); nearColor(context.getParticleTheme().paper, particle.paper);
 }
 markerGeometry.dispose(); markerMaterial.dispose(); globeMaterial.dispose(); overviewMaterial.dispose(); wireMaterial.dispose();
-console.log('Theme V3 passed: all six exact themes, original palettes, contrast, linear WebGL colors and real material reuse, removed/blocked/legacy storage, blocking hydration, and independent palette/mode controls.');
+console.log('Theme V3 passed: all four exact themes, original palettes, contrast, linear WebGL colors and real material reuse, removed/blocked/legacy storage, blocking hydration, and independent palette/mode controls.');

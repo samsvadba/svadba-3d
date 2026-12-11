@@ -34,7 +34,7 @@ try {
   globalThis.setTimeout = (fn, ms) => {const id = ++timerId; timers.set(id, {fn, ms}); return id;};
   globalThis.clearTimeout = id => timers.delete(id);
   const trigger = new Element('button'), container = new Element('div'); container.append(trigger);
-  let selected = 'purple', language = 'sk', choices = 0;
+  let selected = 'olive', language = 'sk', choices = 0;
   const reducedMotion = {matches: true};
   const picker = createThemePicker({trigger, container, palettes: SMWeddingTheme.palettes, getSelection: () => selected,
     onSelect: id => {selected = id; choices++;}, getLanguage: () => language, getLabel: () => language === 'sk' ? 'Farebná paleta' : 'Color palette', reducedMotion});
@@ -50,21 +50,21 @@ try {
     assert.equal(button.children[0].getAttribute('aria-hidden'), 'true');
   }
   trigger.emit('click');
-  assert.equal(panel.hidden, false); assert.equal(trigger.getAttribute('aria-expanded'), 'true'); assert.equal(documentStub.activeElement, buttons[2]);
+  assert.equal(panel.hidden, false); assert.equal(trigger.getAttribute('aria-expanded'), 'true'); assert.equal(documentStub.activeElement, buttons[1]);
   assert.equal(panel.variables.get('bottom'), '152px', 'Picker must sit above the existing navigation');
   let event = panel.emit('keydown', {key: 'ArrowRight'});
   assert.equal(documentStub.activeElement, buttons[0]); assert.ok(event.prevented && event.stopped);
-  panel.emit('keydown', {key: 'ArrowLeft'}); assert.equal(documentStub.activeElement, buttons[2]);
-  panel.emit('keydown', {key: 'ArrowDown'}); assert.equal(documentStub.activeElement, buttons[2]);
-  panel.emit('keydown', {key: 'ArrowUp'}); assert.equal(documentStub.activeElement, buttons[2]);
+  panel.emit('keydown', {key: 'ArrowLeft'}); assert.equal(documentStub.activeElement, buttons[1]);
+  panel.emit('keydown', {key: 'ArrowDown'}); assert.equal(documentStub.activeElement, buttons[1]);
+  panel.emit('keydown', {key: 'ArrowUp'}); assert.equal(documentStub.activeElement, buttons[1]);
   panel.emit('keydown', {key: 'Home'}); assert.equal(documentStub.activeElement, buttons[0]);
-  panel.emit('keydown', {key: 'End'}); assert.equal(documentStub.activeElement, buttons[2]);
+  panel.emit('keydown', {key: 'End'}); assert.equal(documentStub.activeElement, buttons[1]);
   assert.equal(choices, 0, 'Arrow keys must not select or modify the running theme');
-  buttons[1].emit('click');
-  assert.equal(selected, 'olive'); assert.equal(choices, 1); assert.equal(panel.hidden, true); assert.equal(documentStub.activeElement, trigger);
+  buttons[0].emit('click');
+  assert.equal(selected, 'classic'); assert.equal(choices, 1); assert.equal(panel.hidden, true); assert.equal(documentStub.activeElement, trigger);
   assert.equal(trigger.getAttribute('aria-expanded'), 'false');
-  trigger.emit('click'); assert.equal(documentStub.activeElement, buttons[1]);
-  assert.equal(buttons[1].getAttribute('aria-pressed'), 'true'); assert.equal(buttons[2].getAttribute('aria-pressed'), 'false');
+  trigger.emit('click'); assert.equal(documentStub.activeElement, buttons[0]);
+  assert.equal(buttons[0].getAttribute('aria-pressed'), 'true'); assert.equal(buttons[1].getAttribute('aria-pressed'), 'false');
   event = documentStub.emit('keydown', {key: 'Escape'});
   assert.ok(event.prevented && event.stopped); assert.equal(panel.hidden, true); assert.equal(documentStub.activeElement, trigger);
   trigger.emit('click'); documentStub.emit('pointerdown', {target: buttons[0]}); assert.equal(panel.hidden, false, 'Inside pointerdown must keep picker open');
@@ -74,7 +74,7 @@ try {
   trigger.emit('click'); event = panel.emit('keydown', {key: 'Tab'}); assert.equal(panel.hidden, true); assert.equal(event.prevented, false, 'Tab must preserve native focus traversal');
   language = 'en'; picker.refresh();
   assert.equal(trigger.getAttribute('aria-label'), 'Color palette'); assert.equal(buttons[1].getAttribute('aria-label'), 'Olive & Ivory');
-  assert.equal(selected, 'olive');
+  assert.equal(selected, 'classic');
   trigger.emit('click'); container.inert = true; observers[0].callback();
   assert.equal(panel.hidden, true, 'Fullscreen media cannot leave an open inert picker'); container.inert = false;
   reducedMotion.matches = false;

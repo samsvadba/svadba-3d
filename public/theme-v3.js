@@ -4,7 +4,6 @@
   const palettes=Object.freeze([
     {id:'classic',sk:'Neutrálna',en:'Classic',dark:'#20221f',light:'#f8f8f8',darkInk:'#ece9df',lightInk:'#282828'},
     {id:'olive',sk:'Olive & Ivory',en:'Olive & Ivory',dark:'#303D29',light:'#F4EBDC',darkInk:'#F4EBDC',lightInk:'#303D29'},
-    {id:'purple',sk:'Fialová / ametystová',en:'Purple / amethyst',dark:'#5B247F',light:'#C8A2E9'},
   ].map(Object.freeze));
   const byId=Object.fromEntries(palettes.map(p=>[p.id,p]));
   const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
